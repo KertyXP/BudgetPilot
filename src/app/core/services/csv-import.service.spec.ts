@@ -52,16 +52,19 @@ describe('CsvImportService (BNP Paribas Fortis)', () => {
     expect(card1.sequenceNumber).toBeUndefined();
     expect(card1.date).toBe('2026-11-25');
     expect(card1.amount).toBe(-4);
+    expect(card1.accountIban).toBe('BE75001744947851');
     expect(card1.counterpartyIban).toBeUndefined();
     expect(card1.counterpartyName).toBe('DR LAURENT GUIOT NAMUR');
 
     const card2 = res.newTransactions[1];
     expect(card2.sequenceNumber).toBeUndefined();
+    expect(card2.accountIban).toBe('BE75001744947851');
     expect(card2.counterpartyName).toBe('DELHAIZE NAMUR');
     expect(card2.id).not.toBe(card1.id);
 
     const wire = res.newTransactions[2];
     expect(wire.sequenceNumber).toBe('2026-0142');
+    expect(wire.accountIban).toBe('BE75001744947851');
     expect(wire.counterpartyIban).toBe('BE68539007547034');
     expect(wire.counterpartyName).toBe('PROPRIETAIRE IMMO');
     expect(wire.details).toContain('Loyer novembre 2026');

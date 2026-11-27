@@ -1,22 +1,26 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { BudgetStateService } from '../../core/services/budget-state.service';
-import { normalizeIban } from '../../core/services/categorization-engine.service';
+import {
+  CategorizationEngineService,
+  normalizeIban,
+} from '../../core/services/categorization-engine.service';
 import { ToastService } from '../../core/services/toast.service';
-import { Category, KeywordRule, RulesConfig } from '../../models';
+import { KeywordRule, RulesConfig } from '../../models';
 
-type RulesTab = 'categories' | 'iban' | 'keywords';
+type RulesTab = 'iban' | 'keywords';
 
 @Component({
   selector: 'app-rules',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   template: `
     <div class="space-y-6">
-      <!-- En-tête + Import/Export JSON -->
+      <!-- En-tête + Lien Configuration -->
       <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Règles & Catégories</h1>
+          <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Règles de catégorisation</h1>
           <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Toute modification met à jour <code class="font-mono text-xs">regles.json</code> sur
             Google Drive et recatégorise automatiquement vos transactions.
@@ -24,36 +28,35 @@ type RulesTab = 'categories' | 'iban' | 'keywords';
         </div>
 
         <div class="flex flex-wrap gap-2">
+          <a
+            routerLink="/settings"
+            class="inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950"
+          >
+            Catégories & Transferts ignorés →
+          </a>
           <button
             type="button"
             (click)="exportRulesJson()"
             class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            Exporter regles.json
+            Exporter JSON
           </button>
           <label
             class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            Importer regles.json
-            <input type="file" accept=".json,application/json" (change)="importRulesJson($event)" class="hidden" />
+            Importer JSON
+            <input
+              type="file"
+              accept=".json,application/json"
+              (change)="importRulesJson($event)"
+              class="hidden"
+            />
           </label>
         </div>
       </div>
 
       <!-- Onglets -->
       <div class="flex gap-2 border-b border-slate-200 dark:border-slate-800">
-        <button
-          type="button"
-          (click)="activeTab.set('categories')"
-          class="border-b-2 px-4 py-2.5 text-sm font-semibold transition"
-          [class]="
-            activeTab() === 'categories'
-              ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
-              : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-          "
-        >
-          Catégories ({{ state.rules().categories.length }})
-        </button>
         <button
           type="button"
           (click)="activeTab.set('iban')"
@@ -80,124 +83,7 @@ type RulesTab = 'categories' | 'iban' | 'keywords';
         </button>
       </div>
 
-      <!-- ONGLET 1 : CATÉGORIES -->
-      @if (activeTab() === 'categories') {
-        <div class="space-y-4">
-          <!-- Formulaire ajout / édition catégorie -->
-          <form
-            (ngSubmit)="saveCategory()"
-            class="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-12 sm:items-end"
-          >
-            <div class="sm:col-span-5">
-              <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                {{ editingCategoryId() ? 'Modifier la catégorie' : 'Nouvelle catégorie' }}
-              </label>
-              <input
-                type="text"
-                name="catName"
-                [(ngModel)]="catName"
-                placeholder="Ex : Voyages, Animaux, Enfants…"
-                required
-                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-              />
-            </div>
-
-            <div class="sm:col-span-2">
-              <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                Couleur
-              </label>
-              <div class="flex items-center gap-2">
-                <input
-                  type="color"
-                  name="catColor"
-                  [(ngModel)]="catColor"
-                  class="h-9 w-11 cursor-pointer rounded-lg border border-slate-300 bg-transparent p-0.5 dark:border-slate-700"
-                />
-                <span class="font-mono text-xs text-slate-500">{{ catColor }}</span>
-              </div>
-            </div>
-
-            <div class="sm:col-span-3">
-              <label class="inline-flex cursor-pointer items-center gap-2 py-2 text-xs font-medium text-slate-700 dark:text-slate-300">
-                <input
-                  type="checkbox"
-                  name="catTransfer"
-                  [(ngModel)]="catIsInternalTransfer"
-                  class="h-4 w-4 rounded border-slate-300 text-indigo-600"
-                />
-                Transfert interne (excluable)
-              </label>
-            </div>
-
-            <div class="flex gap-2 sm:col-span-2">
-              <button
-                type="submit"
-                [disabled]="state.isSaving() || !catName.trim()"
-                class="flex-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-              >
-                {{ editingCategoryId() ? 'Mettre à jour' : 'Ajouter' }}
-              </button>
-              @if (editingCategoryId()) {
-                <button
-                  type="button"
-                  (click)="cancelEditCategory()"
-                  class="rounded-xl border border-slate-200 px-2.5 py-2 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300"
-                >
-                  ×
-                </button>
-              }
-            </div>
-          </form>
-
-          <!-- Liste des catégories -->
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            @for (cat of state.rules().categories; track cat.id) {
-              <div
-                class="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
-              >
-                <div class="flex min-w-0 items-center gap-3">
-                  <span
-                    class="h-4 w-4 shrink-0 rounded-full ring-2 ring-slate-200 dark:ring-slate-700"
-                    [style.background-color]="cat.color"
-                  ></span>
-                  <div class="min-w-0">
-                    <p class="truncate text-sm font-semibold text-slate-900 dark:text-white">
-                      {{ cat.name }}
-                    </p>
-                    @if (cat.isInternalTransfer) {
-                      <span
-                        class="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400"
-                      >
-                        Transfert interne
-                      </span>
-                    }
-                  </div>
-                </div>
-
-                <div class="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    (click)="startEditCategory(cat)"
-                    class="rounded-lg px-2 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
-                  >
-                    Éditer
-                  </button>
-                  <button
-                    type="button"
-                    (click)="deleteCategory(cat)"
-                    [disabled]="state.isSaving()"
-                    class="rounded-lg px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
-                  >
-                    Suppr.
-                  </button>
-                </div>
-              </div>
-            }
-          </div>
-        </div>
-      }
-
-      <!-- ONGLET 2 : RÈGLES IBAN -->
+      <!-- ONGLET 1 : RÈGLES IBAN -->
       @if (activeTab() === 'iban') {
         <div class="space-y-4">
           <form
@@ -243,8 +129,17 @@ type RulesTab = 'categories' | 'iban' | 'keywords';
                 class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
               >
                 <option value="" disabled>Choisir…</option>
-                @for (cat of state.rules().categories; track cat.id) {
-                  <option [value]="cat.id">{{ cat.name }}</option>
+                @for (node of state.categoryTree(); track node.parent.id) {
+                  @if (node.children.length > 0) {
+                    <optgroup [label]="node.parent.name">
+                      @for (child of node.children; track child.id) {
+                        <option [value]="child.id">{{ child.name }}</option>
+                      }
+                      <option [value]="node.parent.id">{{ node.parent.name }} (général)</option>
+                    </optgroup>
+                  } @else {
+                    <option [value]="node.parent.id">{{ node.parent.name }}</option>
+                  }
                 }
               </select>
             </div>
@@ -287,10 +182,10 @@ type RulesTab = 'categories' | 'iban' | 'keywords';
                       <td class="px-4 py-3">
                         <span class="inline-flex items-center gap-1.5">
                           <span
-                            class="h-2 w-2 rounded-full"
-                            [style.background-color]="categoryColor(entry.categoryId)"
+                            class="h-2.5 w-2.5 shrink-0 rounded-full"
+                            [style.background-color]="state.getCategoryColor(entry.categoryId)"
                           ></span>
-                          {{ categoryName(entry.categoryId) }}
+                          {{ state.getCategoryFullLabel(entry.categoryId, 'Catégorie supprimée') }}
                         </span>
                       </td>
                       <td class="whitespace-nowrap px-4 py-3 text-right">
@@ -319,7 +214,7 @@ type RulesTab = 'categories' | 'iban' | 'keywords';
         </div>
       }
 
-      <!-- ONGLET 3 : RÈGLES MOTS-CLÉS -->
+      <!-- ONGLET 2 : RÈGLES MOTS-CLÉS -->
       @if (activeTab() === 'keywords') {
         <div class="space-y-4">
           <form
@@ -376,8 +271,17 @@ type RulesTab = 'categories' | 'iban' | 'keywords';
                 class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
               >
                 <option value="" disabled>Choisir…</option>
-                @for (cat of state.rules().categories; track cat.id) {
-                  <option [value]="cat.id">{{ cat.name }}</option>
+                @for (node of state.categoryTree(); track node.parent.id) {
+                  @if (node.children.length > 0) {
+                    <optgroup [label]="node.parent.name">
+                      @for (child of node.children; track child.id) {
+                        <option [value]="child.id">{{ child.name }}</option>
+                      }
+                      <option [value]="node.parent.id">{{ node.parent.name }} (général)</option>
+                    </optgroup>
+                  } @else {
+                    <option [value]="node.parent.id">{{ node.parent.name }}</option>
+                  }
                 }
               </select>
             </div>
@@ -415,6 +319,7 @@ type RulesTab = 'categories' | 'iban' | 'keywords';
                     <th class="px-4 py-3 font-semibold">Mode</th>
                     <th class="px-4 py-3 font-semibold">Commerçant</th>
                     <th class="px-4 py-3 font-semibold">Catégorie</th>
+                    <th class="px-4 py-3 font-semibold">Corresp.</th>
                     <th class="px-4 py-3 text-right font-semibold">Actions</th>
                   </tr>
                 </thead>
@@ -440,13 +345,20 @@ type RulesTab = 'categories' | 'iban' | 'keywords';
                         {{ rule.merchant }}
                       </td>
                       <td class="px-4 py-3">
-                        <span class="inline-flex items-center gap-1.5">
+                        <span
+                          class="inline-flex items-center gap-1.5"
+                          [class.text-rose-600]="!isCategoryValid(rule.categoryId)"
+                          [class.dark:text-rose-400]="!isCategoryValid(rule.categoryId)"
+                        >
                           <span
-                            class="h-2 w-2 rounded-full"
-                            [style.background-color]="categoryColor(rule.categoryId)"
+                            class="h-2.5 w-2.5 shrink-0 rounded-full"
+                            [style.background-color]="state.getCategoryColor(rule.categoryId)"
                           ></span>
-                          {{ categoryName(rule.categoryId) }}
+                          {{ state.getCategoryFullLabel(rule.categoryId, 'Catégorie supprimée') }}
                         </span>
+                      </td>
+                      <td class="whitespace-nowrap px-4 py-3 font-mono text-slate-500 dark:text-slate-400">
+                        {{ keywordMatchCount(rule) }}
                       </td>
                       <td class="whitespace-nowrap px-4 py-3 text-right">
                         <button
@@ -478,15 +390,10 @@ type RulesTab = 'categories' | 'iban' | 'keywords';
 })
 export class RulesComponent {
   readonly state = inject(BudgetStateService);
+  private readonly engine = inject(CategorizationEngineService);
   private readonly toast = inject(ToastService);
 
-  readonly activeTab = signal<RulesTab>('categories');
-
-  // Form Catégorie
-  readonly editingCategoryId = signal<string | null>(null);
-  catName = '';
-  catColor = '#6366f1';
-  catIsInternalTransfer = false;
+  readonly activeTab = signal<RulesTab>('iban');
 
   // Form IBAN
   ibanInput = '';
@@ -510,88 +417,14 @@ export class RulesComponent {
       .sort((a, b) => a.merchant.localeCompare(b.merchant)),
   );
 
-  // --- CRUD Catégories ---
-  startEditCategory(cat: Category): void {
-    this.editingCategoryId.set(cat.id);
-    this.catName = cat.name;
-    this.catColor = cat.color;
-    this.catIsInternalTransfer = Boolean(cat.isInternalTransfer);
+  isCategoryValid(categoryId: string): boolean {
+    return this.state.categoryMap().has(categoryId);
   }
 
-  cancelEditCategory(): void {
-    this.editingCategoryId.set(null);
-    this.catName = '';
-    this.catColor = '#6366f1';
-    this.catIsInternalTransfer = false;
-  }
-
-  async saveCategory(): Promise<void> {
-    const name = this.catName.trim();
-    if (!name) return;
-
-    const current = this.state.rules();
-    const editId = this.editingCategoryId();
-
-    let updatedCategories: Category[];
-    if (editId) {
-      updatedCategories = current.categories.map((c) =>
-        c.id === editId
-          ? { ...c, name, color: this.catColor, isInternalTransfer: this.catIsInternalTransfer }
-          : c,
-      );
-    } else {
-      const slug =
-        name
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/^-|-$/g, '') || this.state.generateId('cat');
-      const uniqueId = current.categories.some((c) => c.id === slug)
-        ? `${slug}-${Date.now().toString(36).slice(-4)}`
-        : slug;
-
-      updatedCategories = [
-        ...current.categories,
-        {
-          id: uniqueId,
-          name,
-          color: this.catColor,
-          isInternalTransfer: this.catIsInternalTransfer,
-        },
-      ];
-    }
-
-    const ok = await this.state.updateRulesAndRecategorize(
-      { ...current, categories: updatedCategories },
-      editId ? `Catégorie « ${name} » mise à jour.` : `Catégorie « ${name} » créée.`,
-    );
-    if (ok) {
-      this.cancelEditCategory();
-    }
-  }
-
-  async deleteCategory(cat: Category): Promise<void> {
-    if (!window.confirm(`Supprimer la catégorie « ${cat.name} » ?`)) return;
-
-    const current = this.state.rules();
-    const updatedCategories = current.categories.filter((c) => c.id !== cat.id);
-    const updatedIbanRules = { ...current.ibanRules };
-    for (const [iban, target] of Object.entries(updatedIbanRules)) {
-      if (target.categoryId === cat.id) {
-        delete updatedIbanRules[iban];
-      }
-    }
-    const updatedKeywordRules = current.keywordRules.filter((r) => r.categoryId !== cat.id);
-
-    await this.state.updateRulesAndRecategorize(
-      {
-        categories: updatedCategories,
-        ibanRules: updatedIbanRules,
-        keywordRules: updatedKeywordRules,
-      },
-      `Catégorie « ${cat.name} » supprimée.`,
-    );
+  keywordMatchCount(rule: KeywordRule): number {
+    return this.state
+      .activeTransactions()
+      .filter((tx) => this.engine.matchesKeywordRule(tx, rule)).length;
   }
 
   // --- CRUD Règles IBAN ---
@@ -663,7 +496,10 @@ export class RulesComponent {
       try {
         new RegExp(pattern, 'i');
       } catch {
-        this.toast.error('Regex invalide', 'Veuillez vérifier la syntaxe de votre expression régulière.');
+        this.toast.error(
+          'Regex invalide',
+          'Veuillez vérifier la syntaxe de votre expression régulière.',
+        );
         return;
       }
     }
@@ -738,9 +574,12 @@ export class RulesComponent {
       }
 
       const normalized: RulesConfig = {
-        categories: parsed.categories,
+        categories: parsed.categories.map((c) => ({ ...c, color: c.color || '#94a3b8' })),
         ibanRules: parsed.ibanRules && typeof parsed.ibanRules === 'object' ? parsed.ibanRules : {},
         keywordRules: Array.isArray(parsed.keywordRules) ? parsed.keywordRules : [],
+        ignoredTransferRules: Array.isArray(parsed.ignoredTransferRules)
+          ? parsed.ignoredTransferRules
+          : [],
       };
 
       await this.state.updateRulesAndRecategorize(
@@ -751,13 +590,5 @@ export class RulesComponent {
       const msg = err instanceof Error ? err.message : 'Format JSON invalide.';
       this.toast.error('Import regles.json échoué', msg);
     }
-  }
-
-  categoryName(categoryId: string): string {
-    return this.state.categoryMap().get(categoryId)?.name ?? 'Catégorie supprimée';
-  }
-
-  categoryColor(categoryId: string): string {
-    return this.state.categoryMap().get(categoryId)?.color ?? '#94a3b8';
   }
 }

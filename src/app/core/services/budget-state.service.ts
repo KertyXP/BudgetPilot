@@ -5,13 +5,17 @@ import {
   DriveConflictError,
   DriveDataFileType,
   DriveProject,
+  IgnoredTransferRule,
   KeywordRule,
   ProjectFiles,
   RulesConfig,
   Transaction,
   TransactionsFile,
   UNCATEGORIZED_ID,
+  buildCategoryTree,
   createDefaultRulesConfig,
+  getCategoryEffectiveColor,
+  getCategoryFullLabel,
 } from '../../models';
 import { GoogleDriveService } from '../drive/google-drive.service';
 import { CategorizationEngineService, normalizeIban } from './categorization-engine.service';
@@ -61,15 +65,51 @@ export class BudgetStateService {
     return map;
   });
 
+  readonly categoryTree = computed(() => buildCategoryTree(this._rules().categories));
+
+  readonly level1Categories = computed(() => this.categoryTree().map((node) => node.parent));
+
+  readonly activeTransactions = computed(() =>
+    this._transactions().filter((tx) => !tx.ignoredTransfer),
+  );
+
+  readonly ignoredTransactions = computed(() =>
+    this._transactions().filter((tx) => Boolean(tx.ignoredTransfer)),
+  );
+
+  readonly ignoredCount = computed(() => this.ignoredTransactions().length);
+
+  /** Liste des comptes (IBAN propres + IBAN contreparties) détectés dans les transactions */
+  readonly detectedIbans = computed(() => {
+    const ownIbans = new Set<string>();
+    const counterparties = new Map<string, string>();
+
+    for (const tx of this._transactions()) {
+      const own = normalizeIban(tx.accountIban);
+      if (own) ownIbans.add(own);
+      const cp = normalizeIban(tx.counterpartyIban);
+      if (cp && !counterparties.has(cp)) {
+        counterparties.set(cp, tx.merchantName || tx.counterpartyName || cp);
+      }
+    }
+
+    return {
+      own: Array.from(ownIbans).sort(),
+      counterparties: Array.from(counterparties.entries())
+        .map(([iban, label]) => ({ iban, label }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    };
+  });
+
   readonly uncategorizedTransactions = computed(() => {
     const validIds = new Set(this._rules().categories.map((c) => c.id));
-    return this._transactions().filter((tx) => this.engine.isUncategorized(tx, validIds));
+    return this.activeTransactions().filter((tx) => this.engine.isUncategorized(tx, validIds));
   });
 
   readonly uncategorizedCount = computed(() => this.uncategorizedTransactions().length);
 
   readonly categorizationRate = computed(() => {
-    const total = this._transactions().length;
+    const total = this.activeTransactions().length;
     if (total === 0) return 100;
     const categorized = total - this.uncategorizedCount();
     return Math.round((categorized / total) * 1000) / 10;
@@ -78,6 +118,14 @@ export class BudgetStateService {
   readonly paretoGroups = computed(() =>
     this.engine.buildParetoGroups(this._transactions(), this._rules()),
   );
+
+  getCategoryFullLabel(categoryId?: string, fallback = 'Non catégorisé'): string {
+    return getCategoryFullLabel(categoryId, this.categoryMap(), fallback);
+  }
+
+  getCategoryColor(categoryId?: string, fallback = '#94a3b8'): string {
+    return getCategoryEffectiveColor(categoryId, this.categoryMap(), fallback);
+  }
 
   async loadProjects(): Promise<DriveProject[]> {
     this._isLoadingProjects.set(true);
@@ -262,6 +310,7 @@ export class BudgetStateService {
       categories: [...current.categories],
       ibanRules: { ...current.ibanRules },
       keywordRules: [...current.keywordRules],
+      ignoredTransferRules: [...(current.ignoredTransferRules ?? [])],
     };
 
     if (params.ruleType === 'iban') {
@@ -284,6 +333,35 @@ export class BudgetStateService {
     return this.updateRulesAndRecategorize(
       updated,
       `Règle « ${merchant || pattern} » ajoutée et transactions recatégorisées.`,
+    );
+  }
+
+  /**
+   * Ajoute une règle de transfert ignoré (source / destination) et réévalue toutes les transactions.
+   */
+  async addIgnoredTransferRule(rule: Omit<IgnoredTransferRule, 'id'>): Promise<boolean> {
+    const current = this._rules();
+    const source = rule.source?.trim() || undefined;
+    const destination = rule.destination?.trim() || undefined;
+    if (!source && !destination) return false;
+
+    const newRule: IgnoredTransferRule = {
+      id: this.generateId('ign'),
+      label: rule.label?.trim() || undefined,
+      source,
+      destination,
+      bidirectional: rule.bidirectional ?? true,
+      enabled: rule.enabled ?? true,
+    };
+
+    const updated: RulesConfig = {
+      ...current,
+      ignoredTransferRules: [newRule, ...(current.ignoredTransferRules ?? [])],
+    };
+
+    return this.updateRulesAndRecategorize(
+      updated,
+      `Règle d’exclusion de transfert « ${newRule.label || source || destination} » enregistrée.`,
     );
   }
 
@@ -367,17 +445,40 @@ export class BudgetStateService {
     rawFiles: { fileName: string; rawText: string }[],
     duplicateCount: number,
     forceOverwrite = false,
+    allParsedTransactions?: Transaction[],
   ): Promise<{ imported: number; duplicates: number } | null> {
     const files = this._projectFiles();
     if (!files) return null;
 
     this._isSaving.set(true);
     try {
-      const categorizedNew = this.engine.categorizeAll(newTransactions, this._rules());
-      const existingIds = new Set(this._transactions().map((t) => t.id));
+      const rules = this._rules();
+      const categorizedNew = this.engine.categorizeAll(newTransactions, rules);
+
+      // Enrichit `accountIban` sur les transactions déjà importées si un CSV est réimporté
+      const accountById = new Map<string, string>();
+      if (allParsedTransactions) {
+        for (const parsedTx of allParsedTransactions) {
+          if (parsedTx.accountIban) {
+            accountById.set(parsedTx.id, parsedTx.accountIban);
+          }
+        }
+      }
+
+      const existingUpdated = this._transactions().map((tx) => {
+        if (!tx.accountIban && accountById.has(tx.id)) {
+          return this.engine.categorizeTransaction(
+            { ...tx, accountIban: accountById.get(tx.id) },
+            rules,
+          );
+        }
+        return tx;
+      });
+
+      const existingIds = new Set(existingUpdated.map((t) => t.id));
       const uniqueToAdd = categorizedNew.filter((t) => !existingIds.has(t.id));
 
-      const merged = [...uniqueToAdd, ...this._transactions()].sort((a, b) =>
+      const merged = [...uniqueToAdd, ...existingUpdated].sort((a, b) =>
         b.date.localeCompare(a.date),
       );
 
@@ -416,7 +517,13 @@ export class BudgetStateService {
           localModifiedTime: err.localModifiedTime,
           remoteModifiedTime: err.remoteModifiedTime,
           forceAction: async () => {
-            await this.commitImportedTransactions(newTransactions, rawFiles, duplicateCount, true);
+            await this.commitImportedTransactions(
+              newTransactions,
+              rawFiles,
+              duplicateCount,
+              true,
+              allParsedTransactions,
+            );
           },
         });
         return null;

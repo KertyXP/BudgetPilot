@@ -357,13 +357,21 @@ export class GoogleDriveService {
     if (!raw || typeof raw !== 'object') {
       return fallback;
     }
+    const categories =
+      Array.isArray(raw.categories) && raw.categories.length > 0
+        ? raw.categories.map((c) => ({
+            ...c,
+            color: c.color || '#94a3b8',
+          }))
+        : fallback.categories;
+
     return {
-      categories:
-        Array.isArray(raw.categories) && raw.categories.length > 0
-          ? raw.categories
-          : fallback.categories,
+      categories,
       ibanRules: raw.ibanRules && typeof raw.ibanRules === 'object' ? raw.ibanRules : {},
       keywordRules: Array.isArray(raw.keywordRules) ? raw.keywordRules : [],
+      ignoredTransferRules: Array.isArray(raw.ignoredTransferRules)
+        ? raw.ignoredTransferRules
+        : [],
     };
   }
 

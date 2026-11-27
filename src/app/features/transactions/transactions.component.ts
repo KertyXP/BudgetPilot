@@ -3,7 +3,11 @@ import { CurrencyPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { BudgetStateService } from '../../core/services/budget-state.service';
-import { Transaction, UNCATEGORIZED_ID } from '../../models';
+import {
+  Transaction,
+  UNCATEGORIZED_ID,
+  getCategoryAndDescendantIds,
+} from '../../models';
 
 @Component({
   selector: 'app-transactions',
@@ -15,8 +19,12 @@ import { Transaction, UNCATEGORIZED_ID } from '../../models';
         <div>
           <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Transactions</h1>
           <p class="text-sm text-slate-500 dark:text-slate-400">
-            {{ filteredTransactions().length }} résultat(s) sur {{ state.transactions().length }}
+            {{ filteredTransactions().length }} résultat(s) sur
+            {{ showIgnoredTransfers() ? state.transactions().length : state.activeTransactions().length }}
             opération(s)
+            @if (!showIgnoredTransfers() && state.ignoredCount() > 0) {
+              <span> · {{ state.ignoredCount() }} transfert(s) ignoré(s) masqué(s)</span>
+            }
           </p>
         </div>
 
@@ -57,8 +65,17 @@ import { Transaction, UNCATEGORIZED_ID } from '../../models';
           >
             <option value="all">Toutes les catégories</option>
             <option [value]="UNCATEGORIZED_ID">Non catégorisées</option>
-            @for (cat of state.rules().categories; track cat.id) {
-              <option [value]="cat.id">{{ cat.name }}</option>
+            @for (node of state.categoryTree(); track node.parent.id) {
+              @if (node.children.length > 0) {
+                <optgroup [label]="node.parent.name">
+                  <option [value]="node.parent.id">Tout « {{ node.parent.name }} »</option>
+                  @for (child of node.children; track child.id) {
+                    <option [value]="child.id">↳ {{ child.name }}</option>
+                  }
+                </optgroup>
+              } @else {
+                <option [value]="node.parent.id">{{ node.parent.name }}</option>
+              }
             }
           </select>
         </div>
@@ -97,6 +114,17 @@ import { Transaction, UNCATEGORIZED_ID } from '../../models';
             />
             Non catégorisées uniquement
           </label>
+          @if (state.ignoredCount() > 0) {
+            <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+              <input
+                type="checkbox"
+                [ngModel]="showIgnoredTransfers()"
+                (ngModelChange)="showIgnoredTransfers.set($event); pageSize.set(50)"
+                class="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
+              />
+              Voir transferts ignorés ({{ state.ignoredCount() }})
+            </label>
+          }
           <button
             type="button"
             (click)="resetFilters()"
@@ -120,7 +148,10 @@ import { Transaction, UNCATEGORIZED_ID } from '../../models';
         >
           <div class="divide-y divide-slate-100 dark:divide-slate-800">
             @for (tx of visibleTransactions(); track tx.id) {
-              <div class="p-4 transition hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+              <div
+                class="p-4 transition hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                [class.opacity-60]="tx.ignoredTransfer"
+              >
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <!-- Infos principales -->
                   <div class="min-w-0 flex-1 space-y-1">
@@ -131,6 +162,13 @@ import { Transaction, UNCATEGORIZED_ID } from '../../models';
                       <span class="truncate text-sm font-semibold text-slate-900 dark:text-white">
                         {{ tx.merchantName || tx.counterpartyName }}
                       </span>
+                      @if (tx.ignoredTransfer) {
+                        <span
+                          class="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200"
+                        >
+                          Transfert ignoré
+                        </span>
+                      }
                       @if (tx.manualOverride) {
                         <span
                           class="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
@@ -145,11 +183,24 @@ import { Transaction, UNCATEGORIZED_ID } from '../../models';
                     </p>
 
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+                      @if (tx.accountIban) {
+                        <span class="font-mono">Compte : {{ tx.accountIban }}</span>
+                      }
                       @if (tx.counterpartyIban) {
-                        <span class="font-mono">IBAN : {{ tx.counterpartyIban }}</span>
+                        <span class="font-mono">Contrepartie : {{ tx.counterpartyIban }}</span>
                       }
                       @if (tx.sequenceNumber) {
                         <span class="font-mono">Séq. {{ tx.sequenceNumber }}</span>
+                      }
+                      @if (tx.counterpartyIban && !tx.ignoredTransfer) {
+                        <button
+                          type="button"
+                          (click)="ignoreTransactionTransfer(tx)"
+                          [disabled]="state.isSaving()"
+                          class="font-medium text-slate-500 underline-offset-2 hover:text-indigo-600 hover:underline dark:hover:text-indigo-400"
+                        >
+                          Ignorer ce transfert
+                        </button>
                       }
                     </div>
                   </div>
@@ -162,13 +213,22 @@ import { Transaction, UNCATEGORIZED_ID } from '../../models';
                         (ngModelChange)="onCategoryOverride(tx, $event)"
                         [disabled]="state.isSaving()"
                         aria-label="Forcer la catégorie"
-                        class="max-w-[190px] rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                        class="max-w-[220px] rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                         [style.border-left-width.px]="4"
                         [style.border-left-color]="categoryColor(tx.categoryId)"
                       >
                         <option [value]="UNCATEGORIZED_ID">Non catégorisé (auto)</option>
-                        @for (cat of state.rules().categories; track cat.id) {
-                          <option [value]="cat.id">{{ cat.name }}</option>
+                        @for (node of state.categoryTree(); track node.parent.id) {
+                          @if (node.children.length > 0) {
+                            <optgroup [label]="node.parent.name">
+                              @for (child of node.children; track child.id) {
+                                <option [value]="child.id">{{ child.name }}</option>
+                              }
+                              <option [value]="node.parent.id">{{ node.parent.name }} (général)</option>
+                            </optgroup>
+                          } @else {
+                            <option [value]="node.parent.id">{{ node.parent.name }}</option>
+                          }
                         }
                       </select>
 
@@ -225,6 +285,7 @@ export class TransactionsComponent implements OnInit {
   readonly searchText = signal('');
   readonly selectedCategory = signal<string>('all');
   readonly onlyUncategorized = signal<boolean>(false);
+  readonly showIgnoredTransfers = signal<boolean>(false);
   readonly minAmount = signal<string | number | null>(null);
   readonly maxAmount = signal<string | number | null>(null);
   readonly pageSize = signal<number>(50);
@@ -240,19 +301,33 @@ export class TransactionsComponent implements OnInit {
     const query = this.searchText().trim().toLowerCase();
     const cat = this.selectedCategory();
     const onlyUncat = this.onlyUncategorized();
+    const showIgnored = this.showIgnoredTransfers();
     const min = this.parseOptionalNumber(this.minAmount());
     const max = this.parseOptionalNumber(this.maxAmount());
-    const validIds = new Set(this.state.rules().categories.map((c) => c.id));
+    const categories = this.state.rules().categories;
+    const validIds = new Set(categories.map((c) => c.id));
+    const allowedCategoryIds =
+      cat !== 'all' && cat !== UNCATEGORIZED_ID
+        ? getCategoryAndDescendantIds(cat, categories)
+        : null;
 
     return this.state.transactions().filter((tx) => {
-      const effectiveCat =
-        tx.categoryId && validIds.has(tx.categoryId) ? tx.categoryId : UNCATEGORIZED_ID;
-
-      if (onlyUncat && effectiveCat !== UNCATEGORIZED_ID) {
+      if (!showIgnored && tx.ignoredTransfer) {
         return false;
       }
 
-      if (cat !== 'all' && effectiveCat !== cat) {
+      const effectiveCat =
+        tx.categoryId && validIds.has(tx.categoryId) ? tx.categoryId : UNCATEGORIZED_ID;
+
+      if (onlyUncat && (effectiveCat !== UNCATEGORIZED_ID || tx.ignoredTransfer)) {
+        return false;
+      }
+
+      if (cat === UNCATEGORIZED_ID && effectiveCat !== UNCATEGORIZED_ID) {
+        return false;
+      }
+
+      if (allowedCategoryIds && !allowedCategoryIds.has(effectiveCat)) {
         return false;
       }
 
@@ -264,6 +339,7 @@ export class TransactionsComponent implements OnInit {
           tx.merchantName ?? '',
           tx.counterpartyName ?? '',
           tx.details ?? '',
+          tx.accountIban ?? '',
           tx.counterpartyIban ?? '',
           tx.sequenceNumber ?? '',
           tx.date,
@@ -293,7 +369,7 @@ export class TransactionsComponent implements OnInit {
 
   categoryColor(categoryId?: string): string {
     if (!categoryId || categoryId === UNCATEGORIZED_ID) return '#f59e0b';
-    return this.state.categoryMap().get(categoryId)?.color ?? '#94a3b8';
+    return this.state.getCategoryColor(categoryId, '#94a3b8');
   }
 
   async onCategoryOverride(tx: Transaction, categoryId: string): Promise<void> {
@@ -308,6 +384,28 @@ export class TransactionsComponent implements OnInit {
     await this.state.setManualCategoryOverride(tx.id, null);
   }
 
+  async ignoreTransactionTransfer(tx: Transaction): Promise<void> {
+    if (!tx.counterpartyIban) return;
+    const source = tx.amount < 0 ? tx.accountIban : tx.counterpartyIban;
+    const destination = tx.amount < 0 ? tx.counterpartyIban : tx.accountIban;
+    const label = tx.merchantName || tx.counterpartyName || tx.counterpartyIban;
+
+    const desc =
+      source && destination
+        ? `${source} ↔ ${destination}`
+        : `${tx.counterpartyIban}`;
+    if (!window.confirm(`Ignorer tous les transferts bidirectionnels pour ${desc} (${label}) ?`)) {
+      return;
+    }
+
+    await this.state.addIgnoredTransferRule({
+      label,
+      source,
+      destination,
+      bidirectional: true,
+    });
+  }
+
   showMore(): void {
     this.pageSize.update((n) => n + 50);
   }
@@ -316,6 +414,7 @@ export class TransactionsComponent implements OnInit {
     this.searchText.set('');
     this.selectedCategory.set('all');
     this.onlyUncategorized.set(false);
+    this.showIgnoredTransfers.set(false);
     this.minAmount.set(null);
     this.maxAmount.set(null);
     this.pageSize.set(50);

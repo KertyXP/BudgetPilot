@@ -14,7 +14,15 @@ import { Router, RouterLink } from '@angular/router';
 import Chart from 'chart.js/auto';
 import { BudgetStateService } from '../../core/services/budget-state.service';
 import { ThemeService } from '../../core/services/theme.service';
-import { Transaction, UNCATEGORIZED_ID } from '../../models';
+import {
+  Transaction,
+  UNCATEGORIZED_ID,
+  getCategoryAndDescendantIds,
+  getCategoryEffectiveColor,
+  getCategoryFullLabel,
+  getLevel1Category,
+  isInternalTransferCategory,
+} from '../../models';
 
 type PeriodMode = 'month' | 'quarter' | 'year' | 'all' | 'custom';
 
@@ -44,8 +52,17 @@ interface TopMerchant {
       <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Tableau de bord</h1>
-          <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-            {{ periodLabel() }} · {{ filteredTransactions().length }} opération(s)
+          <p class="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-slate-500 dark:text-slate-400">
+            <span>{{ periodLabel() }} · {{ filteredTransactions().length }} opération(s)</span>
+            @if (state.ignoredCount() > 0) {
+              <span>·</span>
+              <a
+                routerLink="/settings"
+                class="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                {{ state.ignoredCount() }} transfert(s) ignoré(s)
+              </a>
+            }
           </p>
         </div>
 
@@ -138,12 +155,12 @@ interface TopMerchant {
         </div>
       </div>
 
-      @if (state.transactions().length === 0) {
+      @if (state.activeTransactions().length === 0) {
         <div
           class="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900"
         >
           <h2 class="text-lg font-semibold text-slate-900 dark:text-white">
-            Aucune transaction dans ce projet
+            Aucune transaction active dans ce projet
           </h2>
           <p class="mx-auto mt-1 max-w-md text-sm text-slate-500 dark:text-slate-400">
             Importez votre premier export CSV BNP Paribas Fortis pour voir apparaître vos KPIs et
@@ -157,16 +174,29 @@ interface TopMerchant {
           </a>
         </div>
       } @else {
-        <!-- Badge filtre catégorie actif (issu du clic sur le Donut) -->
+        <!-- Badge filtre catégorie actif (issu du clic sur le Donut ou sous-catégorie) -->
         @if (selectedCategoryId(); as activeCatId) {
           <div
             class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/80 px-4 py-3 dark:border-indigo-900/70 dark:bg-indigo-950/50"
           >
             <div class="flex items-center gap-2 text-sm text-indigo-900 dark:text-indigo-200">
+              <span
+                class="h-3 w-3 shrink-0 rounded-full"
+                [style.background-color]="categoryColor(activeCatId)"
+              ></span>
               <span>Filtre catégorie actif :</span>
               <span class="font-bold">{{ categoryLabel(activeCatId) }}</span>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              @if (selectedParentId(); as parentId) {
+                <button
+                  type="button"
+                  (click)="selectedCategoryId.set(parentId)"
+                  class="rounded-lg border border-indigo-300 bg-white px-3 py-1.5 text-xs font-medium text-indigo-800 hover:bg-indigo-50 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-200"
+                >
+                  ← {{ categoryLabel(parentId) }}
+                </button>
+              }
               <button
                 type="button"
                 (click)="openTransactionsForCategory(activeCatId)"
@@ -257,24 +287,45 @@ interface TopMerchant {
           <section
             class="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 xl:col-span-5"
           >
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h2 class="text-base font-semibold text-slate-900 dark:text-white">
                   Dépenses par catégorie
                 </h2>
                 <p class="text-xs text-slate-500 dark:text-slate-400">
-                  Cliquez sur une tranche pour filtrer
+                  Cliquez sur une tranche pour filtrer · couleurs personnalisées
                 </p>
               </div>
-              @if (selectedCategoryId()) {
+
+              <!-- Toggle Niveau 1 / Niveau 2 -->
+              <div
+                class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-800"
+              >
                 <button
                   type="button"
-                  (click)="selectedCategoryId.set(null)"
-                  class="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                  (click)="chartLevel.set(1)"
+                  class="rounded-lg px-2.5 py-1 transition"
+                  [class]="
+                    chartLevel() === 1
+                      ? 'bg-white text-indigo-600 shadow-xs dark:bg-slate-900 dark:text-indigo-400'
+                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                  "
                 >
-                  Réinitialiser
+                  Niveau 1
                 </button>
-              }
+                <button
+                  type="button"
+                  (click)="chartLevel.set(2)"
+                  class="rounded-lg px-2.5 py-1 transition"
+                  [class]="
+                    chartLevel() === 2
+                      ? 'bg-white text-indigo-600 shadow-xs dark:bg-slate-900 dark:text-indigo-400'
+                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                  "
+                >
+                  Niveau 2
+                </button>
+              </div>
             </div>
 
             @if (expenseSlices().length === 0) {
@@ -295,7 +346,7 @@ interface TopMerchant {
                       (click)="toggleCategorySlice(slice.categoryId)"
                       class="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left transition"
                       [class]="
-                        selectedCategoryId() === slice.categoryId
+                        isSliceHighlighted(slice.categoryId)
                           ? 'bg-indigo-50 ring-1 ring-indigo-300 dark:bg-indigo-950/70 dark:ring-indigo-700'
                           : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
                       "
@@ -320,6 +371,57 @@ interface TopMerchant {
                   </li>
                 }
               </ul>
+
+              <!-- Détail des sous-catégories lorsqu'une catégorie de niveau 1 est sélectionnée -->
+              @if (activeSubcategoryBreakdown().length > 0) {
+                <div class="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
+                  <p class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Sous-catégories de « {{ categoryLabel(activeLevel1Id()!) }} »
+                  </p>
+                  <ul class="space-y-1.5 text-xs">
+                    @for (sub of activeSubcategoryBreakdown(); track sub.categoryId) {
+                      <li>
+                        <button
+                          type="button"
+                          (click)="toggleCategorySlice(sub.categoryId)"
+                          class="w-full rounded-xl px-2.5 py-1.5 text-left transition"
+                          [class]="
+                            selectedCategoryId() === sub.categoryId
+                              ? 'bg-indigo-50 ring-1 ring-indigo-300 dark:bg-indigo-950/70 dark:ring-indigo-700'
+                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                          "
+                        >
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="flex min-w-0 items-center gap-2">
+                              <span
+                                class="h-2 w-2 shrink-0 rounded-full"
+                                [style.background-color]="sub.color"
+                              ></span>
+                              <span class="truncate font-medium text-slate-700 dark:text-slate-200">
+                                {{ sub.name }}
+                              </span>
+                              <span class="text-[10px] text-slate-400">({{ sub.count }})</span>
+                            </span>
+                            <span class="shrink-0 font-semibold tabular-nums text-slate-800 dark:text-slate-100">
+                              {{ sub.total | currency: 'EUR' : 'symbol' : '1.0-0' }}
+                              <span class="ml-1 font-normal text-slate-400">
+                                {{ sub.sharePct | number: '1.0-0' }}%
+                              </span>
+                            </span>
+                          </div>
+                          <div class="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                            <div
+                              class="h-full rounded-full"
+                              [style.background-color]="sub.color"
+                              [style.width.%]="sub.sharePct"
+                            ></div>
+                          </div>
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                </div>
+              }
             }
           </section>
 
@@ -332,7 +434,8 @@ interface TopMerchant {
                 Évolution mensuelle des dépenses & revenus
               </h2>
               <p class="text-xs text-slate-500 dark:text-slate-400">
-                Barres empilées par catégorie + courbe verte des revenus mensuels
+                Barres empilées ({{ monthlyGroupingLabel() }}) aux couleurs des catégories + courbe
+                verte des revenus
               </p>
             </div>
 
@@ -400,7 +503,10 @@ interface TopMerchant {
                   </div>
                   <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                     <div
-                      class="h-full rounded-full bg-indigo-500"
+                      class="h-full rounded-full"
+                      [style.background-color]="
+                        selectedCategoryId() ? categoryColor(selectedCategoryId()!) : '#6366f1'
+                      "
                       [style.width.%]="m.sharePct"
                     ></div>
                   </div>
@@ -429,6 +535,7 @@ export class DashboardComponent implements OnDestroy {
   readonly customTo = signal<string>(new Date().toISOString().slice(0, 10));
   readonly excludeInternalTransfers = signal<boolean>(true);
   readonly selectedCategoryId = signal<string | null>(null);
+  readonly chartLevel = signal<1 | 2>(1);
 
   private donutChart: Chart | null = null;
   private monthlyChart: Chart | null = null;
@@ -436,19 +543,11 @@ export class DashboardComponent implements OnDestroy {
 
   readonly availableYears = computed(() => {
     const years = new Set<number>([new Date().getFullYear()]);
-    for (const tx of this.state.transactions()) {
+    for (const tx of this.state.activeTransactions()) {
       const y = Number(tx.date.slice(0, 4));
       if (Number.isFinite(y) && y > 1990) years.add(y);
     }
     return Array.from(years).sort((a, b) => b - a);
-  });
-
-  readonly internalTransferIds = computed(() => {
-    const set = new Set<string>();
-    for (const c of this.state.rules().categories) {
-      if (c.isInternalTransfer) set.add(c.id);
-    }
-    return set;
   });
 
   readonly periodLabel = computed(() => {
@@ -466,15 +565,15 @@ export class DashboardComponent implements OnDestroy {
     }
   });
 
-  /** Transactions filtrées par période + exclusion transferts internes */
+  /** Transactions actives (hors transferts ignorés) filtrées par période + transferts internes */
   readonly periodTransactions = computed<Transaction[]>(() => {
-    const all = this.state.transactions();
+    const all = this.state.activeTransactions();
     const excludeTransfers = this.excludeInternalTransfers();
-    const transferIds = this.internalTransferIds();
+    const catMap = this.state.categoryMap();
     const mode = this.periodMode();
 
     return all.filter((tx) => {
-      if (excludeTransfers && tx.categoryId && transferIds.has(tx.categoryId)) {
+      if (excludeTransfers && isInternalTransferCategory(tx.categoryId, catMap)) {
         return false;
       }
 
@@ -500,12 +599,37 @@ export class DashboardComponent implements OnDestroy {
     });
   });
 
-  /** Transactions filtrées incluant le filtre catégorie cliqué dans le Donut */
+  /** Si une sous-catégorie de niveau 2 est sélectionnée, retourne l'ID de son parent niveau 1 */
+  readonly selectedParentId = computed<string | null>(() => {
+    const active = this.selectedCategoryId();
+    if (!active || active === UNCATEGORIZED_ID) return null;
+    const cat = this.state.categoryMap().get(active);
+    return cat?.parentId ?? null;
+  });
+
+  /** ID de la catégorie niveau 1 associée à la sélection active (niveau 1 ou niveau 2) */
+  readonly activeLevel1Id = computed<string | null>(() => {
+    const active = this.selectedCategoryId();
+    if (!active || active === UNCATEGORIZED_ID) return null;
+    const catMap = this.state.categoryMap();
+    return getLevel1Category(active, catMap)?.id ?? null;
+  });
+
+  /** Transactions filtrées incluant le filtre catégorie (niveau 1 + sous-catégories, ou niveau 2) */
   readonly filteredTransactions = computed<Transaction[]>(() => {
     const catId = this.selectedCategoryId();
     const list = this.periodTransactions();
     if (!catId) return list;
-    return list.filter((tx) => (tx.categoryId || UNCATEGORIZED_ID) === catId);
+
+    const categories = this.state.rules().categories;
+    const validIds = new Set(categories.map((c) => c.id));
+
+    if (catId === UNCATEGORIZED_ID) {
+      return list.filter((tx) => !tx.categoryId || !validIds.has(tx.categoryId));
+    }
+
+    const matchingIds = getCategoryAndDescendantIds(catId, categories);
+    return list.filter((tx) => tx.categoryId !== undefined && matchingIds.has(tx.categoryId));
   });
 
   readonly kpis = computed(() => {
@@ -533,34 +657,55 @@ export class DashboardComponent implements OnDestroy {
     return { income, expenses, net, savingsRate, categorizedPct };
   });
 
+  /** Tranches du Donut : regroupées par Niveau 1 ou détaillées par Niveau 2 selon `chartLevel()` */
   readonly expenseSlices = computed<CategorySlice[]>(() => {
     const list = this.periodTransactions();
     const catMap = this.state.categoryMap();
+    const level = this.chartLevel();
     const totals = new Map<string, { total: number; count: number }>();
     let grandTotal = 0;
 
     for (const tx of list) {
       if (tx.amount >= 0) continue;
-      const cid =
-        tx.categoryId && catMap.has(tx.categoryId) ? tx.categoryId : UNCATEGORIZED_ID;
+
+      let bucketId = UNCATEGORIZED_ID;
+      if (tx.categoryId && catMap.has(tx.categoryId)) {
+        if (level === 1) {
+          bucketId = getLevel1Category(tx.categoryId, catMap)?.id ?? tx.categoryId;
+        } else {
+          bucketId = tx.categoryId;
+        }
+      }
+
       const abs = Math.abs(tx.amount);
       grandTotal += abs;
-      const prev = totals.get(cid);
+      const prev = totals.get(bucketId);
       if (prev) {
         prev.total += abs;
         prev.count++;
       } else {
-        totals.set(cid, { total: abs, count: 1 });
+        totals.set(bucketId, { total: abs, count: 1 });
       }
     }
 
     return Array.from(totals.entries())
       .map(([categoryId, data]) => {
-        const cat = catMap.get(categoryId);
+        const name =
+          categoryId === UNCATEGORIZED_ID
+            ? 'Non catégorisé'
+            : level === 2
+              ? getCategoryFullLabel(categoryId, catMap)
+              : (catMap.get(categoryId)?.name ?? 'Non catégorisé');
+
+        const color =
+          categoryId === UNCATEGORIZED_ID
+            ? '#cbd5e1'
+            : getCategoryEffectiveColor(categoryId, catMap, '#cbd5e1');
+
         return {
           categoryId,
-          name: cat?.name ?? 'Non catégorisé',
-          color: cat?.color ?? '#cbd5e1',
+          name,
+          color,
           total: Math.round(data.total * 100) / 100,
           count: data.count,
           sharePct: grandTotal > 0 ? (data.total / grandTotal) * 100 : 0,
@@ -568,6 +713,61 @@ export class DashboardComponent implements OnDestroy {
       })
       .sort((a, b) => b.total - a.total);
   });
+
+  /** Détail des sous-catégories pour la catégorie de niveau 1 sélectionnée (en mode Niveau 1) */
+  readonly activeSubcategoryBreakdown = computed<CategorySlice[]>(() => {
+    if (this.chartLevel() !== 1) return [];
+    const parentId = this.activeLevel1Id();
+    if (!parentId) return [];
+
+    const categories = this.state.rules().categories;
+    const catMap = this.state.categoryMap();
+    const children = categories.filter((c) => c.parentId === parentId);
+    if (children.length === 0) return [];
+
+    const validSet = getCategoryAndDescendantIds(parentId, categories);
+    const totals = new Map<string, { total: number; count: number }>();
+    let parentTotal = 0;
+
+    for (const tx of this.periodTransactions()) {
+      if (tx.amount >= 0 || !tx.categoryId || !validSet.has(tx.categoryId)) continue;
+      const abs = Math.abs(tx.amount);
+      parentTotal += abs;
+      const prev = totals.get(tx.categoryId);
+      if (prev) {
+        prev.total += abs;
+        prev.count++;
+      } else {
+        totals.set(tx.categoryId, { total: abs, count: 1 });
+      }
+    }
+
+    if (totals.size === 0) return [];
+
+    return Array.from(totals.entries())
+      .map(([cid, data]) => {
+        const cat = catMap.get(cid);
+        return {
+          categoryId: cid,
+          name: cid === parentId ? `${cat?.name ?? 'Catégorie'} (général)` : (cat?.name ?? 'Autre'),
+          color: getCategoryEffectiveColor(cid, catMap, '#94a3b8'),
+          total: Math.round(data.total * 100) / 100,
+          count: data.count,
+          sharePct: parentTotal > 0 ? (data.total / parentTotal) * 100 : 0,
+        };
+      })
+      .sort((a, b) => b.total - a.total);
+  });
+
+  readonly monthlyGroupingLevel = computed<1 | 2>(() => {
+    if (this.chartLevel() === 2) return 2;
+    if (this.activeLevel1Id()) return 2;
+    return 1;
+  });
+
+  readonly monthlyGroupingLabel = computed(() =>
+    this.monthlyGroupingLevel() === 1 ? 'niveau 1' : 'niveau 2 / sous-catégories',
+  );
 
   readonly monthlyLabels = computed<string[]>(() => {
     const months = new Set<string>();
@@ -612,9 +812,9 @@ export class DashboardComponent implements OnDestroy {
   });
 
   constructor() {
-    // Initialise automatiquement l'année/mois sur la transaction la plus récente si l'année courante est vide
+    // Initialise automatiquement l'année/mois sur la transaction la plus récente
     effect(() => {
-      const txs = this.state.transactions();
+      const txs = this.state.activeTransactions();
       if (!this.initializedYearFromData && txs.length > 0) {
         this.initializedYearFromData = true;
         const latestDate = txs[0].date;
@@ -633,6 +833,8 @@ export class DashboardComponent implements OnDestroy {
       const canvasEl = this.donutCanvas()?.nativeElement;
       const slices = this.expenseSlices();
       const activeCat = this.selectedCategoryId();
+      const activeL1 = this.activeLevel1Id();
+      const level = this.chartLevel();
       const dark = this.theme.isDark();
 
       if (!canvasEl || slices.length === 0) {
@@ -649,9 +851,12 @@ export class DashboardComponent implements OnDestroy {
           datasets: [
             {
               data: slices.map((s) => s.total),
-              backgroundColor: slices.map((s) =>
-                activeCat && s.categoryId !== activeCat ? `${s.color}44` : s.color,
-              ),
+              backgroundColor: slices.map((s) => {
+                if (!activeCat) return s.color;
+                const matches =
+                  s.categoryId === activeCat || (level === 1 && s.categoryId === activeL1);
+                return matches ? s.color : `${s.color}44`;
+              }),
               borderColor: dark ? '#0f172a' : '#ffffff',
               borderWidth: 2,
               hoverOffset: 8,
@@ -693,6 +898,7 @@ export class DashboardComponent implements OnDestroy {
       const months = this.monthlyLabels();
       const txs = this.filteredTransactions();
       const catMap = this.state.categoryMap();
+      const groupLevel = this.monthlyGroupingLevel();
       const dark = this.theme.isDark();
 
       if (!canvasEl || months.length === 0) {
@@ -701,9 +907,7 @@ export class DashboardComponent implements OnDestroy {
         return;
       }
 
-      // Revenus mensuels
       const incomeByMonth = new Map<string, number>();
-      // Dépenses par catégorie et par mois
       const catTotals = new Map<string, Map<string, number>>();
 
       for (const tx of txs) {
@@ -711,8 +915,13 @@ export class DashboardComponent implements OnDestroy {
         if (tx.amount >= 0) {
           incomeByMonth.set(ym, (incomeByMonth.get(ym) ?? 0) + tx.amount);
         } else {
-          const cid =
-            tx.categoryId && catMap.has(tx.categoryId) ? tx.categoryId : UNCATEGORIZED_ID;
+          let cid = UNCATEGORIZED_ID;
+          if (tx.categoryId && catMap.has(tx.categoryId)) {
+            cid =
+              groupLevel === 1
+                ? (getLevel1Category(tx.categoryId, catMap)?.id ?? tx.categoryId)
+                : tx.categoryId;
+          }
           let map = catTotals.get(cid);
           if (!map) {
             map = new Map<string, number>();
@@ -723,12 +932,23 @@ export class DashboardComponent implements OnDestroy {
       }
 
       const barDatasets = Array.from(catTotals.entries()).map(([cid, monthMap]) => {
-        const cat = catMap.get(cid);
+        const label =
+          cid === UNCATEGORIZED_ID
+            ? 'Non catégorisé'
+            : groupLevel === 2
+              ? getCategoryFullLabel(cid, catMap)
+              : (catMap.get(cid)?.name ?? 'Non catégorisé');
+
+        const color =
+          cid === UNCATEGORIZED_ID
+            ? '#cbd5e1'
+            : getCategoryEffectiveColor(cid, catMap, '#cbd5e1');
+
         return {
           type: 'bar' as const,
-          label: cat?.name ?? 'Non catégorisé',
+          label,
           data: months.map((m) => Math.round((monthMap.get(m) ?? 0) * 100) / 100),
-          backgroundColor: cat?.color ?? '#cbd5e1',
+          backgroundColor: color,
           borderRadius: 4,
           stack: 'expenses',
           order: 2,
@@ -811,9 +1031,19 @@ export class DashboardComponent implements OnDestroy {
     this.selectedCategoryId.update((curr) => (curr === categoryId ? null : categoryId));
   }
 
+  isSliceHighlighted(sliceCategoryId: string): boolean {
+    const active = this.selectedCategoryId();
+    if (!active) return false;
+    if (active === sliceCategoryId) return true;
+    return this.chartLevel() === 1 && this.activeLevel1Id() === sliceCategoryId;
+  }
+
   categoryLabel(categoryId: string): string {
-    if (categoryId === UNCATEGORIZED_ID) return 'Non catégorisé';
-    return this.state.categoryMap().get(categoryId)?.name ?? 'Non catégorisé';
+    return this.state.getCategoryFullLabel(categoryId, 'Non catégorisé');
+  }
+
+  categoryColor(categoryId: string): string {
+    return this.state.getCategoryColor(categoryId, '#94a3b8');
   }
 
   openTransactionsForCategory(categoryId: string): void {

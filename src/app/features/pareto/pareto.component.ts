@@ -3,7 +3,10 @@ import { CurrencyPipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { BudgetStateService } from '../../core/services/budget-state.service';
-import { ParetoGroup } from '../../core/services/categorization-engine.service';
+import {
+  CategorizationEngineService,
+  ParetoGroup,
+} from '../../core/services/categorization-engine.service';
 
 interface GroupDraftForm {
   ruleType: 'iban' | 'keyword';
@@ -25,7 +28,7 @@ interface GroupDraftForm {
       >
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <h1 class="text-2xl font-bold text-slate-900 dark:text-white">
                 À catégoriser (Pareto 80/20)
               </h1>
@@ -35,6 +38,14 @@ interface GroupDraftForm {
                 >
                   {{ state.uncategorizedCount() }} restantes
                 </span>
+              }
+              @if (state.ignoredCount() > 0) {
+                <a
+                  routerLink="/settings"
+                  class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+                >
+                  {{ state.ignoredCount() }} transfert(s) ignoré(s)
+                </a>
               }
             </div>
             <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
@@ -164,21 +175,35 @@ interface GroupDraftForm {
                   </p>
                 </div>
 
-                <div class="shrink-0 text-left sm:text-right">
-                  <p
-                    class="text-lg font-bold tabular-nums"
-                    [class]="
-                      group.totalSignedAmount >= 0
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-rose-600 dark:text-rose-400'
-                    "
-                  >
-                    {{ group.totalSignedAmount | currency: 'EUR' : 'symbol' : '1.2-2' }}
-                  </p>
-                  @if (Math.abs(group.totalSignedAmount) !== group.totalAbsAmount) {
-                    <p class="text-[11px] text-slate-500 dark:text-slate-400">
-                      Volume absolu : {{ group.totalAbsAmount | currency: 'EUR' : 'symbol' : '1.2-2' }}
+                <div class="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+                  <div class="text-left sm:text-right">
+                    <p
+                      class="text-lg font-bold tabular-nums"
+                      [class]="
+                        group.totalSignedAmount >= 0
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-rose-600 dark:text-rose-400'
+                      "
+                    >
+                      {{ group.totalSignedAmount | currency: 'EUR' : 'symbol' : '1.2-2' }}
                     </p>
+                    @if (Math.abs(group.totalSignedAmount) !== group.totalAbsAmount) {
+                      <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                        Volume absolu : {{ group.totalAbsAmount | currency: 'EUR' : 'symbol' : '1.2-2' }}
+                      </p>
+                    }
+                  </div>
+
+                  @if (group.iban) {
+                    <button
+                      type="button"
+                      (click)="ignoreGroupTransfer(group)"
+                      [disabled]="state.isSaving()"
+                      class="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                      title="Ignorer tous les transferts entre votre compte et cet IBAN"
+                    >
+                      Ignorer ce transfert
+                    </button>
                   }
                 </div>
               </div>
@@ -249,22 +274,22 @@ interface GroupDraftForm {
                 </div>
 
                 <!-- Nom propre commerçant -->
-                <div class="md:col-span-3">
+                <div class="md:col-span-2">
                   <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                    Nom propre du commerçant
+                    Commerçant
                   </label>
                   <input
                     type="text"
                     [(ngModel)]="draft.merchant"
                     [name]="'merchant_' + group.key"
-                    placeholder="Ex : Delhaize, Proximus…"
+                    placeholder="Ex : Delhaize…"
                     required
                     class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                   />
                 </div>
 
-                <!-- Catégorie -->
-                <div class="md:col-span-2">
+                <!-- Catégorie (2 niveaux) -->
+                <div class="md:col-span-3">
                   <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
                     Catégorie
                   </label>
@@ -275,30 +300,46 @@ interface GroupDraftForm {
                     class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                   >
                     <option value="" disabled>Choisir…</option>
-                    @for (cat of state.rules().categories; track cat.id) {
-                      <option [value]="cat.id">{{ cat.name }}</option>
+                    @for (node of state.categoryTree(); track node.parent.id) {
+                      @if (node.children.length > 0) {
+                        <optgroup [label]="node.parent.name">
+                          @for (child of node.children; track child.id) {
+                            <option [value]="child.id">{{ child.name }}</option>
+                          }
+                          <option [value]="node.parent.id">{{ node.parent.name }} (général)</option>
+                        </optgroup>
+                      } @else {
+                        <option [value]="node.parent.id">{{ node.parent.name }}</option>
+                      }
                     }
                   </select>
                 </div>
 
                 <!-- Bouton Valider -->
                 <div class="md:col-span-2">
+                  @let matchCount = draftMatchCount(group, draft);
                   <button
                     type="submit"
                     [disabled]="
                       savingGroupKey() === group.key ||
                       state.isSaving() ||
                       !draft.categoryId ||
-                      !draft.pattern.trim()
+                      !draft.pattern.trim() ||
+                      matchCount === 0
                     "
                     class="w-full rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     @if (savingGroupKey() === group.key) {
                       Enregistrement…
                     } @else {
-                      Valider ({{ group.count }})
+                      Valider ({{ matchCount }})
                     }
                   </button>
+                  @if (draft.ruleType === 'keyword' && draft.pattern.trim() && matchCount === 0) {
+                    <p class="mt-1 text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                      Aucune transaction ne correspond à ce motif
+                    </p>
+                  }
                 </div>
               </form>
             </article>
@@ -310,6 +351,7 @@ interface GroupDraftForm {
 })
 export class ParetoComponent {
   readonly state = inject(BudgetStateService);
+  private readonly engine = inject(CategorizationEngineService);
   readonly Math = Math;
 
   readonly groups = this.state.paretoGroups;
@@ -343,6 +385,18 @@ export class ParetoComponent {
     return draft;
   }
 
+  draftMatchCount(group: ParetoGroup, draft: GroupDraftForm): number {
+    if (draft.ruleType === 'iban') {
+      return group.count;
+    }
+    const pattern = draft.pattern.trim();
+    if (!pattern) return 0;
+    return this.state
+      .uncategorizedTransactions()
+      .filter((tx) => this.engine.matchesKeywordRule(tx, { pattern, isRegex: draft.isRegex }))
+      .length;
+  }
+
   onRuleTypeChanged(group: ParetoGroup, ruleType: 'iban' | 'keyword'): void {
     const draft = this.getDraft(group);
     draft.ruleType = ruleType;
@@ -373,5 +427,21 @@ export class ParetoComponent {
     } finally {
       this.savingGroupKey.set(null);
     }
+  }
+
+  async ignoreGroupTransfer(group: ParetoGroup): Promise<void> {
+    if (!group.iban) return;
+    const source = group.sampleAccountIban;
+    const msg = source
+      ? `Ignorer tous les transferts bidirectionnels entre ${source} et ${group.iban} (${group.displayLabel}) ?`
+      : `Ignorer tous les transferts impliquant le compte ${group.iban} (${group.displayLabel}) ?`;
+    if (!window.confirm(msg)) return;
+
+    await this.state.addIgnoredTransferRule({
+      label: group.suggestedMerchant || group.displayLabel,
+      source,
+      destination: group.iban,
+      bidirectional: true,
+    });
   }
 }

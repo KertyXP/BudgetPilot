@@ -206,7 +206,13 @@ import { DriveFileMetadata, Transaction, UNCATEGORIZED_ID } from '../../models';
                         </p>
                       </td>
                       <td class="whitespace-nowrap px-3 py-2">
-                        @if (categoryOf(tx.categoryId); as cat) {
+                        @if (tx.ignoredTransfer) {
+                          <span
+                            class="inline-flex rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-200"
+                          >
+                            Transfert ignoré
+                          </span>
+                        } @else if (categoryOf(tx.categoryId); as cat) {
                           <span
                             class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
                             [style.background-color]="cat.color + '1a'"
@@ -216,7 +222,7 @@ import { DriveFileMetadata, Transaction, UNCATEGORIZED_ID } from '../../models';
                               class="h-1.5 w-1.5 rounded-full"
                               [style.background-color]="cat.color"
                             ></span>
-                            {{ cat.name }}
+                            {{ state.getCategoryFullLabel(tx.categoryId) }}
                           </span>
                         } @else {
                           <span
@@ -381,6 +387,7 @@ export class ImportCsvComponent implements OnInit {
 
   async confirmImport(): Promise<void> {
     const newTxs = this.totalNewTransactions();
+    const allParsed = this.parsedResults().flatMap((r) => r.parsedTransactions);
     const rawFiles = this.parsedResults().map((r) => ({
       fileName: r.fileName,
       rawText: r.rawText,
@@ -390,6 +397,8 @@ export class ImportCsvComponent implements OnInit {
       newTxs,
       rawFiles,
       this.totalDuplicates(),
+      false,
+      allParsed,
     );
 
     if (result) {

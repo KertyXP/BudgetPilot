@@ -18,6 +18,7 @@ interface ColumnMapping {
   date?: string;
   amount?: string;
   currency?: string;
+  accountIban?: string;
   counterpartyIban?: string;
   counterpartyName?: string;
   communication?: string;
@@ -125,6 +126,8 @@ export class CsvImportService {
       }
 
       const currency = (mapping.currency ? row[mapping.currency] : '')?.trim().toUpperCase() || 'EUR';
+      const accountIban =
+        normalizeIban(mapping.accountIban ? row[mapping.accountIban] : '') || undefined;
       const counterpartyIban =
         normalizeIban(mapping.counterpartyIban ? row[mapping.counterpartyIban] : '') || undefined;
       const rawName = (mapping.counterpartyName ? row[mapping.counterpartyName] : '')?.trim() ?? '';
@@ -160,6 +163,7 @@ export class CsvImportService {
         date: isoDate,
         amount,
         currency,
+        accountIban,
         counterpartyIban,
         counterpartyName,
         details,
@@ -400,14 +404,23 @@ export class CsvImportService {
       norm: this.normalizeHeader(original),
     }));
 
-    const findMatch = (candidates: string[], fallbackIncludes?: string[]): string | undefined => {
+    const findMatch = (
+      candidates: string[],
+      fallbackIncludes?: string[],
+      excludeIncludes?: string[],
+    ): string | undefined => {
+      const isAllowed = (norm: string) =>
+        !excludeIncludes || !excludeIncludes.some((ex) => norm.includes(ex));
+
       for (const candidate of candidates) {
-        const exact = normalizedHeaders.find((h) => h.norm === candidate);
+        const exact = normalizedHeaders.find((h) => h.norm === candidate && isAllowed(h.norm));
         if (exact) return exact.original;
       }
       if (fallbackIncludes) {
         for (const inc of fallbackIncludes) {
-          const partial = normalizedHeaders.find((h) => h.norm.includes(inc));
+          const partial = normalizedHeaders.find(
+            (h) => h.norm.includes(inc) && isAllowed(h.norm),
+          );
           if (partial) return partial.original;
         }
       }
@@ -445,6 +458,19 @@ export class CsvImportService {
       currency: findMatch(
         ['devise du compte', 'devise', 'munt', 'valuta', 'currency'],
         ['devise', 'munt', 'currency'],
+      ),
+      accountIban: findMatch(
+        [
+          'numero de compte',
+          'n de compte',
+          'no de compte',
+          'compte',
+          'rekeningnummer',
+          'account number',
+          'own account',
+        ],
+        ['numero de compte', 'rekeningnummer', 'account number'],
+        ['contrepartie', 'tegenpartij', 'counterparty'],
       ),
       counterpartyIban: findMatch(
         [

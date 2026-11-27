@@ -9,18 +9,22 @@ export interface Transaction {
   amount: number;
   /** Code devise ISO (ex: EUR) */
   currency: string;
+  /** IBAN normalisé du compte bancaire propre (colonne "Numéro de compte" Fortis) */
+  accountIban?: string;
   /** IBAN normalisé de la contrepartie (sans espaces, majuscules) */
   counterpartyIban?: string;
   /** Nom de la contrepartie issu de l'extrait bancaire */
   counterpartyName: string;
   /** Communication / libellé complet de l'opération */
   details: string;
-  /** ID de la catégorie résolue ou forcée manuellement */
+  /** ID de la catégorie résolue ou forcée manuellement (niveau 1 ou niveau 2) */
   categoryId?: string;
   /** Nom propre du commerçant résolu par le moteur de règles */
   merchantName?: string;
   /** Vrai si la catégorie a été forcée manuellement sur cette transaction isolée */
   manualOverride?: boolean;
+  /** Vrai si la transaction est ignorée par une règle de transfert source/destination */
+  ignoredTransfer?: boolean;
 }
 
 export interface TransactionsFile {
