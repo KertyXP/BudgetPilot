@@ -15,6 +15,8 @@ export interface Transaction {
   counterpartyIban?: string;
   /** Nom de la contrepartie issu de l'extrait bancaire */
   counterpartyName: string;
+  /** Communication bancaire explicite (si présente dans le CSV) */
+  communication?: string;
   /** Communication / libellé complet de l'opération */
   details: string;
   /** ID de la catégorie résolue ou forcée manuellement (niveau 1 ou niveau 2) */
@@ -25,10 +27,26 @@ export interface Transaction {
   manualOverride?: boolean;
   /** Vrai si la transaction est ignorée par une règle de transfert source/destination */
   ignoredTransfer?: boolean;
+  /** ID Google Drive du fichier CSV archivé dans exports_bruts/ d'où provient la transaction */
+  sourceFileId?: string;
 }
 
 export interface TransactionsFile {
   version: number;
   updatedAt: string;
   transactions: Transaction[];
+}
+
+/**
+ * Trie les transactions de manière déterministe par date décroissante (tous comptes/CSV fusionnés),
+ * puis par numéro de séquence décroissant et ID.
+ */
+export function compareTransactionsByDateDesc(a: Transaction, b: Transaction): number {
+  const byDate = b.date.localeCompare(a.date);
+  if (byDate !== 0) return byDate;
+
+  const bySeq = (b.sequenceNumber ?? '').localeCompare(a.sequenceNumber ?? '');
+  if (bySeq !== 0) return bySeq;
+
+  return a.id.localeCompare(b.id);
 }

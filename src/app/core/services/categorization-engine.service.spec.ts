@@ -6,9 +6,11 @@ import {
   UNCATEGORIZED_ID,
   buildCategoryTree,
   createDefaultRulesConfig,
+  formatIsoDateFr,
   getCategoryAndDescendantIds,
   getCategoryFullLabel,
   getLevel1Category,
+  parseTransactionPreview,
 } from '../../models';
 
 describe('CategorizationEngineService', () => {
@@ -274,6 +276,67 @@ describe('CategorizationEngineService', () => {
     expect(groups.map((g) => g.iban)).toEqual(['BE88000033334444', 'BE77000055556666']);
   });
 
+  it('ne masque pas les opérations normales d’un second compte quand une règle de transfert ignoré n’a qu’une seule extrémité', () => {
+    rules.ignoredTransferRules = [
+      {
+        id: 'ign_single',
+        label: 'Marchal Simon',
+        destination: 'BE85001335001906',
+        bidirectional: true,
+        enabled: true,
+      },
+    ];
+
+    // Sur le compte commun : virement reçu DE BE85001335001906 -> doit être ignoré
+    const transferFromPersonal: Transaction = {
+      id: 'tx_transfer',
+      date: '2026-11-25',
+      amount: 2100,
+      currency: 'EUR',
+      accountIban: 'BE75001744947851',
+      counterpartyIban: 'BE85001335001906',
+      counterpartyName: 'MARCHAL SIMON',
+      details: 'VIREMENT EN EUROS',
+    };
+
+    // Sur le compte perso (BE85001335001906) : salaire NSI -> NE DOIT PAS être ignoré !
+    const salaryOnPersonal: Transaction = {
+      id: 'tx_salary',
+      date: '2026-11-24',
+      amount: 3705.1,
+      currency: 'EUR',
+      accountIban: 'BE85001335001906',
+      counterpartyIban: 'BE73240053666060',
+      counterpartyName: 'NSI',
+      details: '/A/ 301126 REMUNERATION',
+    };
+
+    // Sur le compte perso (BE85001335001906) : paiement carte -> NE DOIT PAS être ignoré !
+    const cardOnPersonal: Transaction = {
+      id: 'tx_card',
+      date: '2026-11-30',
+      amount: -23.2,
+      currency: 'EUR',
+      accountIban: 'BE85001335001906',
+      counterpartyName: 'THAI CAFE NAMUR',
+      details: 'PAIEMENT PAR CARTE THAI CAFE NAMUR',
+    };
+
+    const categorized = service.categorizeAll(
+      [transferFromPersonal, salaryOnPersonal, cardOnPersonal],
+      rules,
+    );
+
+    expect(categorized[0].ignoredTransfer).toBe(true);
+    expect(categorized[1].ignoredTransfer).toBe(false);
+    expect(categorized[2].ignoredTransfer).toBe(false);
+
+    const groups = service.buildParetoGroups(categorized, rules);
+    expect(groups.length).toBe(2);
+    expect(groups.some((g) => g.iban === 'BE73240053666060')).toBe(true);
+    expect(groups.some((g) => g.displayLabel === 'THAI CAFE NAMUR')).toBe(true);
+  });
+
   it('catégorise correctement les paiements carte sans IBAN (codes postaux, accents, motifs Pareto)', () => {
     const txs: Transaction[] = [
       {
@@ -359,5 +422,50 @@ describe('CategorizationEngineService', () => {
     expect(recat[1].categoryId).toBe('alimentation-restaurants');
     expect(recat[2].categoryId).toBe('loisirs-shopping-achats');
     expect(service.buildParetoGroups(recat, updatedRules).length).toBe(0);
+  });
+
+  it('formate lisiblement l’aperçu bancaire (date, communication, canal et reste pertinent sans bruit Fortis)', () => {
+    expect(formatIsoDateFr('2026-11-25')).toBe('25/11/2026');
+
+    const wireTx: Transaction = {
+      id: 'w1',
+      date: '2026-11-22',
+      amount: -1097,
+      currency: 'EUR',
+      counterpartyName: 'ERAL SRL',
+      details:
+        'Marchal Noemie et Manon mercredi 13h50 — VIREMENT EN EUROS AU COMPTE BE58 1424 0242 9379 BIC GEBABEBB VIA MOBILE BANKING ERAL SRL COMMUNICATION : MARCHAL NOEMIE ET MANON MERCREDI 13H5 0 REFERENCE BANQUE : 2611221842008333 DATE VALEUR : 22/11/2026',
+    };
+    const wirePreview = parseTransactionPreview(wireTx, 'ERAL SRL');
+    expect(wirePreview.communication).toBe('Marchal Noemie et Manon mercredi 13h50');
+    expect(wirePreview.channel).toBe('Virement · Mobile Banking');
+    expect(wirePreview.extra).toBe('');
+
+    const cardTx: Transaction = {
+      id: 'c1',
+      date: '2026-11-25',
+      amount: -133.69,
+      currency: 'EUR',
+      counterpartyName: 'INTERMARCHE NANINNE 5100 NAMUR',
+      details:
+        'PAIEMENT AVEC LA CARTE DE DEBIT NUMERO 4871 04XX XXXX 9296 INTERMARCHE NANINNE 5100 NAMUR 25/11/2026 09:48 BANCONTACT REFERENCE BANQUE : 2611251024167611 DATE VALEUR : 25/11/2026',
+    };
+    const cardPreview = parseTransactionPreview(cardTx, 'INTERMARCHE NANINNE');
+    expect(cardPreview.communication).toBe('');
+    expect(cardPreview.channel).toBe('Bancontact');
+    expect(cardPreview.extra).toBe('09:48');
+
+    const domTx: Transaction = {
+      id: 'd1',
+      date: '2026-11-24',
+      amount: -10.99,
+      currency: 'EUR',
+      counterpartyName: 'PayPal Europe S.a.r.l. et Cie S.C.A',
+      details:
+        'DOMICILIATION EUROPEENNE DE PAYPAL EUROPE S.A.R.L. ET CIE S.C.A NUMERO DE MANDAT : 4YNJ224Y6UYY6 REFERENCE : 1054626875109 COMMUNICATION : 1054626875109/PAYPAL REFERENCE BANQUE : 2611240646178201 DATE VALEUR : 24/11/2026',
+    };
+    const domPreview = parseTransactionPreview(domTx, 'PayPal Europe S.a.r.l. et Cie S.C.A');
+    expect(domPreview.communication).toBe('1054626875109/PAYPAL');
+    expect(domPreview.channel).toBe('Domiciliation');
   });
 });

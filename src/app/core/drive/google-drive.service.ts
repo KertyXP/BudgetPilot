@@ -269,6 +269,18 @@ export class GoogleDriveService {
     return this.listFiles(q, 'modifiedTime desc');
   }
 
+  /**
+   * Télécharge le contenu texte brut d'un fichier (ex. archive CSV dans `exports_bruts/`).
+   */
+  async downloadFileText(fileId: string): Promise<string> {
+    return firstValueFrom(
+      this.http.get(`${DRIVE_API}/files/${encodeURIComponent(fileId)}`, {
+        params: new HttpParams().set('alt', 'media'),
+        responseType: 'text',
+      }),
+    );
+  }
+
   private async listFiles(query: string, orderBy?: string): Promise<DriveFileMetadata[]> {
     let params = new HttpParams()
       .set('q', query)
@@ -372,6 +384,21 @@ export class GoogleDriveService {
       ignoredTransferRules: Array.isArray(raw.ignoredTransferRules)
         ? raw.ignoredTransferRules
         : [],
+      fileTags: Array.isArray(raw.fileTags)
+        ? raw.fileTags.filter((t) => Boolean(t?.id && t?.name)).map((t) => ({
+            id: t.id,
+            name: t.name,
+            color: t.color || '#6366f1',
+          }))
+        : [],
+      importedFileTags:
+        raw.importedFileTags && typeof raw.importedFileTags === 'object'
+          ? { ...raw.importedFileTags }
+          : {},
+      accountFileTags:
+        raw.accountFileTags && typeof raw.accountFileTags === 'object'
+          ? { ...raw.accountFileTags }
+          : {},
     };
   }
 

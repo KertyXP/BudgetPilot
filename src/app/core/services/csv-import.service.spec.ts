@@ -97,4 +97,158 @@ describe('CsvImportService (BNP Paribas Fortis)', () => {
     expect(secondPass.newTransactions.length).toBe(0);
     expect(secondPass.duplicateCount).toBe(5);
   });
+
+  it('ne crée pas de faux doublons entre deux comptes Fortis ayant le même numéro de séquence', async () => {
+    const account1Csv = [
+      "Nº de séquence;Date d'exécution;Date valeur;Montant;Devise du compte;Numéro de compte;Type de transaction;Contrepartie;Nom de la contrepartie;Communication;Détails;Statut;Motif du refus",
+      '2026-00275;10/05/2026;10/05/2026;-42.00;EUR;BE75001744947851;Paiement par carte;;;;DELHAIZE NAMUR;Accepté;',
+    ].join('\n');
+
+    const account2Csv = [
+      "Nº de séquence;Date d'exécution;Date valeur;Montant;Devise du compte;Numéro de compte;Type de transaction;Contrepartie;Nom de la contrepartie;Communication;Détails;Statut;Motif du refus",
+      '2026-00275;24/11/2026;24/11/2026;3705.10;EUR;BE85001335001906;Virement en euros;BE73240053666060;NSI;/A/ 301126 REMUNERATION;VIREMENT EN EUROS NSI;Accepté;',
+    ].join('\n');
+
+    const first = await service.parseFortisCsvText(account1Csv, 'compte_commun.csv', 'UTF-8', []);
+    expect(first.newTransactions.length).toBe(1);
+
+    const second = await service.parseFortisCsvText(
+      account2Csv,
+      'compte_perso.csv',
+      'UTF-8',
+      first.newTransactions,
+    );
+    expect(second.newTransactions.length).toBe(1);
+    expect(second.duplicateCount).toBe(0);
+    expect(second.newTransactions[0].counterpartyName).toBe('NSI');
+    expect(second.newTransactions[0].amount).toBe(3705.1);
+    expect(second.newTransactions[0].id).not.toBe(first.newTransactions[0].id);
+  });
+
+  it('reste rétrocompatible avec les anciens IDs sans IBAN de compte (déduplique le même compte, importe un autre compte)', async () => {
+    const legacyId = await service.computeDeterministicId(
+      {
+        sequenceNumber: '2026-00275',
+        date: '2026-05-10',
+        amount: -42,
+        counterpartyName: 'DELHAIZE NAMUR',
+        details: 'DELHAIZE NAMUR',
+      },
+      new Map(),
+    );
+
+    const existingLegacyTransactions = [
+      {
+        id: legacyId,
+        sequenceNumber: '2026-00275',
+        date: '2026-05-10',
+        amount: -42,
+        currency: 'EUR',
+        accountIban: 'BE75001744947851',
+        counterpartyName: 'DELHAIZE NAMUR',
+        details: 'DELHAIZE NAMUR',
+      },
+    ];
+
+    // Ré-import du MÊME compte -> doit être ignoré comme doublon malgré le changement de format d'ID
+    const sameAccountCsv = [
+      "Nº de séquence;Date d'exécution;Date valeur;Montant;Devise du compte;Numéro de compte;Type de transaction;Contrepartie;Nom de la contrepartie;Communication;Détails;Statut;Motif du refus",
+      '2026-00275;10/05/2026;10/05/2026;-42.00;EUR;BE75001744947851;Paiement par carte;;;;DELHAIZE NAMUR;Accepté;',
+    ].join('\n');
+    const sameAccountRes = await service.parseFortisCsvText(
+      sameAccountCsv,
+      'compte_commun.csv',
+      'UTF-8',
+      existingLegacyTransactions,
+    );
+    expect(sameAccountRes.newTransactions.length).toBe(0);
+    expect(sameAccountRes.duplicateCount).toBe(1);
+
+    // Import d'un AUTRE compte avec le même numéro de séquence -> doit être importé !
+    const otherAccountCsv = [
+      "Nº de séquence;Date d'exécution;Date valeur;Montant;Devise du compte;Numéro de compte;Type de transaction;Contrepartie;Nom de la contrepartie;Communication;Détails;Statut;Motif du refus",
+      '2026-00275;24/11/2026;24/11/2026;3705.10;EUR;BE85001335001906;Virement en euros;BE73240053666060;NSI;/A/ 301126 REMUNERATION;VIREMENT EN EUROS NSI;Accepté;',
+    ].join('\n');
+    const otherAccountRes = await service.parseFortisCsvText(
+      otherAccountCsv,
+      'compte_perso.csv',
+      'UTF-8',
+      existingLegacyTransactions,
+    );
+    expect(otherAccountRes.newTransactions.length).toBe(1);
+    expect(otherAccountRes.duplicateCount).toBe(0);
+    expect(otherAccountRes.newTransactions[0].counterpartyName).toBe('NSI');
+  });
+
+  it('déduplique aussi les anciennes transactions sans numéro de séquence ni accountIban lors d’un ré-import', async () => {
+    const legacyUnnumberedId = await service.computeDeterministicId(
+      {
+        date: '2026-11-25',
+        amount: -4,
+        counterpartyName: 'DR LAURENT GUIOT NAMUR',
+        details:
+          'PAIEMENT AVEC LA CARTE DE DEBIT NUMERO 4871 04XX XXXX 8858 DR LAURENT GUIOT NAMUR 24/11/2026 VISA DEBIT - Google Pay REFERENCE BANQUE : 2611251424241850 DATE VALEUR : 24/11/2026',
+      },
+      new Map(),
+    );
+
+    const existingLegacy = [
+      {
+        id: legacyUnnumberedId,
+        date: '2026-11-25',
+        amount: -4,
+        currency: 'EUR',
+        counterpartyName: 'DR LAURENT GUIOT NAMUR',
+        details:
+          'PAIEMENT AVEC LA CARTE DE DEBIT NUMERO 4871 04XX XXXX 8858 DR LAURENT GUIOT NAMUR 24/11/2026 VISA DEBIT - Google Pay REFERENCE BANQUE : 2611251424241850 DATE VALEUR : 24/11/2026',
+      },
+    ];
+
+    const reimportCsv = [
+      "Nº de séquence;Date d'exécution;Date valeur;Montant;Devise du compte;Numéro de compte;Type de transaction;Contrepartie;Nom de la contrepartie;Communication;Détails;Statut;Motif du refus",
+      '2026-;25/11/2026;24/11/2026;-4.00;EUR;BE75001744947851;Paiement par carte;;;;PAIEMENT AVEC LA CARTE DE DEBIT NUMERO 4871 04XX XXXX 8858 DR LAURENT GUIOT NAMUR 24/11/2026 VISA DEBIT - Google Pay REFERENCE BANQUE : 2611251424241850 DATE VALEUR : 24/11/2026 ;Accepté;',
+    ].join('\n');
+
+    const res = await service.parseFortisCsvText(reimportCsv, 'reimport.csv', 'UTF-8', existingLegacy);
+    expect(res.newTransactions.length).toBe(0);
+    expect(res.duplicateCount).toBe(1);
+  });
+
+  it('ne bloque pas un second compte si une ancienne transaction d’un autre compte porte un accountIban corrompu sur le même numéro de séquence', async () => {
+    const legacyId = await service.computeDeterministicId(
+      {
+        sequenceNumber: '2026-00275',
+        date: '2026-04-15',
+        amount: -32.5,
+        counterpartyName: 'DELHAIZE NAMUR',
+        details: 'DELHAIZE NAMUR',
+      },
+      new Map(),
+    );
+
+    // Scénario réel : ancienne transaction du compte 7851 ayant reçu par erreur l'IBAN 1906
+    const corruptedExisting = [
+      {
+        id: legacyId,
+        sequenceNumber: '2026-00275',
+        date: '2026-04-15',
+        amount: -32.5,
+        currency: 'EUR',
+        accountIban: 'BE85001335001906',
+        counterpartyName: 'DELHAIZE NAMUR',
+        details: 'DELHAIZE NAMUR',
+      },
+    ];
+
+    const real1906Csv = [
+      "Nº de séquence;Date d'exécution;Date valeur;Montant;Devise du compte;Numéro de compte;Type de transaction;Contrepartie;Nom de la contrepartie;Communication;Détails;Statut;Motif du refus",
+      '2026-00275;24/11/2026;24/11/2026;3705.10;EUR;BE85001335001906;Virement en euros;BE73240053666060;NSI;/A/ 301126 REMUNERATION;VIREMENT EN EUROS NSI;Accepté;',
+    ].join('\n');
+
+    const res = await service.parseFortisCsvText(real1906Csv, 'perso_2026.csv', 'UTF-8', corruptedExisting);
+    expect(res.newTransactions.length).toBe(1);
+    expect(res.duplicateCount).toBe(0);
+    expect(res.newTransactions[0].counterpartyName).toBe('NSI');
+    expect(res.newTransactions[0].amount).toBe(3705.1);
+  });
 });

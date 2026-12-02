@@ -17,6 +17,8 @@ import { ThemeService } from '../../core/services/theme.service';
 import {
   Transaction,
   UNCATEGORIZED_ID,
+  compareTransactionsByDateDesc,
+  formatIsoDateFr,
   getCategoryAndDescendantIds,
   getCategoryEffectiveColor,
   getCategoryFullLabel,
@@ -24,7 +26,60 @@ import {
   isInternalTransferCategory,
 } from '../../models';
 
-type PeriodMode = 'month' | 'quarter' | 'year' | 'all' | 'custom';
+export type PeriodMode = 'month' | 'quarter' | 'year' | 'last12m_avg' | 'all' | 'custom';
+
+export interface RollingYearWindow {
+  from: string;
+  to: string;
+  monthsDivisor: number;
+}
+
+export function computeRollingYearWindow(
+  dates: string[],
+  fallbackEndDate = new Date().toISOString().slice(0, 10),
+): RollingYearWindow {
+  const validDates = dates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+  if (validDates.length === 0) {
+    return {
+      from: computeRollingYearStart(fallbackEndDate),
+      to: fallbackEndDate,
+      monthsDivisor: 12,
+    };
+  }
+
+  let earliest = validDates[0];
+  let latest = validDates[0];
+  for (const d of validDates) {
+    if (d < earliest) earliest = d;
+    if (d > latest) latest = d;
+  }
+
+  const from = computeRollingYearStart(latest);
+  if (earliest <= from) {
+    return { from, to: latest, monthsDivisor: 12 };
+  }
+
+  const startYear = Number(earliest.slice(0, 4));
+  const startMonth = Number(earliest.slice(5, 7));
+  const endYear = Number(latest.slice(0, 4));
+  const endMonth = Number(latest.slice(5, 7));
+  const spanMonths = (endYear - startYear) * 12 + (endMonth - startMonth) + 1;
+  const monthsDivisor = Math.min(12, Math.max(1, spanMonths));
+
+  return { from, to: latest, monthsDivisor };
+}
+
+function computeRollingYearStart(endIso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(endIso);
+  if (!m) return endIso;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const lastDayPrevYearMonth = new Date(Date.UTC(year - 1, month, 0)).getUTCDate();
+  const clampedDay = Math.min(day, lastDayPrevYearMonth);
+  const startDate = new Date(Date.UTC(year - 1, month - 1, clampedDay + 1));
+  return startDate.toISOString().slice(0, 10);
+}
 
 interface CategorySlice {
   categoryId: string;
@@ -79,6 +134,7 @@ interface TopMerchant {
             <option value="month">Mois précis</option>
             <option value="quarter">Trimestre</option>
             <option value="year">Année complète</option>
+            <option value="last12m_avg">Moyenne par mois (dernière année)</option>
             <option value="all">Tout l’historique</option>
             <option value="custom">Plage personnalisée</option>
           </select>
@@ -123,6 +179,13 @@ interface TopMerchant {
                   <option [value]="y">{{ y }}</option>
                 }
               </select>
+            }
+            @case ('last12m_avg') {
+              <span
+                class="rounded-xl border border-indigo-200 bg-indigo-50/70 px-2.5 py-1.5 text-xs font-medium text-indigo-700 dark:border-indigo-900/70 dark:bg-indigo-950/60 dark:text-indigo-300"
+              >
+                {{ rollingYearBadge() }}
+              </span>
             }
             @case ('custom') {
               <input
@@ -218,21 +281,37 @@ interface TopMerchant {
         <!-- 5 Cartes KPI -->
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
           <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Revenus totaux</p>
+            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">
+              {{ isMonthlyAverageMode() ? 'Revenus moyens / mois' : 'Revenus totaux' }}
+            </p>
             <p class="mt-2 text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
               {{ kpis().income | currency: 'EUR' : 'symbol' : '1.2-2' }}
             </p>
+            @if (isMonthlyAverageMode()) {
+              <p class="mt-1 text-[11px] tabular-nums text-slate-400">
+                Total : {{ kpis().totalIncome | currency: 'EUR' : 'symbol' : '1.2-2' }}
+              </p>
+            }
           </div>
 
           <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Dépenses totales</p>
+            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">
+              {{ isMonthlyAverageMode() ? 'Dépenses moyennes / mois' : 'Dépenses totales' }}
+            </p>
             <p class="mt-2 text-2xl font-bold tabular-nums text-rose-600 dark:text-rose-400">
               {{ kpis().expenses | currency: 'EUR' : 'symbol' : '1.2-2' }}
             </p>
+            @if (isMonthlyAverageMode()) {
+              <p class="mt-1 text-[11px] tabular-nums text-slate-400">
+                Total : {{ kpis().totalExpenses | currency: 'EUR' : 'symbol' : '1.2-2' }}
+              </p>
+            }
           </div>
 
           <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Solde net</p>
+            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">
+              {{ isMonthlyAverageMode() ? 'Solde net moyen / mois' : 'Solde net' }}
+            </p>
             <p
               class="mt-2 text-2xl font-bold tabular-nums"
               [class]="
@@ -243,6 +322,11 @@ interface TopMerchant {
             >
               {{ kpis().net | currency: 'EUR' : 'symbol' : '1.2-2' }}
             </p>
+            @if (isMonthlyAverageMode()) {
+              <p class="mt-1 text-[11px] tabular-nums text-slate-400">
+                Total : {{ kpis().totalNet | currency: 'EUR' : 'symbol' : '1.2-2' }}
+              </p>
+            }
           </div>
 
           <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
@@ -281,6 +365,97 @@ interface TopMerchant {
           </div>
         </div>
 
+        <!-- Répartition par compte / tag & diagnostic des transferts exclus -->
+        @if (
+          revenueBreakdown().accounts.length > 0 ||
+          revenueBreakdown().excludedInflowsByTransferRuleCount > 0 ||
+          revenueBreakdown().excludedOutflowsByTransferRuleCount > 0 ||
+          revenueBreakdown().excludedInflowsByInternalCategoryCount > 0 ||
+          revenueBreakdown().excludedOutflowsByInternalCategoryCount > 0
+        ) {
+          <div
+            class="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-xs dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-semibold text-slate-500 dark:text-slate-400">Par compte :</span>
+                @for (acc of revenueBreakdown().accounts; track acc.key) {
+                  <span
+                    class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium"
+                    [style.background-color]="acc.color + '1a'"
+                    [style.color]="acc.color"
+                  >
+                    <span
+                      class="h-1.5 w-1.5 rounded-full"
+                      [style.background-color]="acc.color"
+                    ></span>
+                    <span>{{ acc.label }} :</span>
+                    <strong class="tabular-nums text-emerald-600 dark:text-emerald-400">
+                      +{{ acc.income | currency: 'EUR' : 'symbol' : '1.2-2' }}
+                    </strong>
+                    <span class="opacity-40">/</span>
+                    <strong class="tabular-nums text-rose-600 dark:text-rose-400">
+                      -{{ acc.expenses | currency: 'EUR' : 'symbol' : '1.2-2' }}
+                    </strong>
+                  </span>
+                }
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                @if (
+                  revenueBreakdown().excludedInflowsByTransferRuleCount > 0 ||
+                  revenueBreakdown().excludedOutflowsByTransferRuleCount > 0
+                ) {
+                  <a
+                    routerLink="/transactions"
+                    [queryParams]="ignoredTransfersQueryParams()"
+                    class="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                    title="Voir uniquement ces transferts ignorés dans Transactions"
+                  >
+                    <span>Transferts ignorés exclus :</span>
+                    @if (revenueBreakdown().excludedInflowsByTransferRuleCount > 0) {
+                      <strong class="tabular-nums text-emerald-700 dark:text-emerald-400">
+                        +{{ revenueBreakdown().excludedInflowsByTransferRuleTotal | currency: 'EUR' : 'symbol' : '1.2-2' }}
+                      </strong>
+                    }
+                    @if (
+                      revenueBreakdown().excludedInflowsByTransferRuleCount > 0 &&
+                      revenueBreakdown().excludedOutflowsByTransferRuleCount > 0
+                    ) {
+                      <span class="opacity-40">/</span>
+                    }
+                    @if (revenueBreakdown().excludedOutflowsByTransferRuleCount > 0) {
+                      <strong class="tabular-nums text-rose-700 dark:text-rose-400">
+                        -{{ revenueBreakdown().excludedOutflowsByTransferRuleTotal | currency: 'EUR' : 'symbol' : '1.2-2' }}
+                      </strong>
+                    }
+                  </a>
+                }
+                @if (
+                  revenueBreakdown().excludedInflowsByInternalCategoryCount > 0 ||
+                  revenueBreakdown().excludedOutflowsByInternalCategoryCount > 0
+                ) {
+                  <span
+                    class="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1 font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                  >
+                    <span>Cat. transfert interne exclues :</span>
+                    @if (revenueBreakdown().excludedInflowsByInternalCategoryCount > 0) {
+                      <strong class="tabular-nums">
+                        +{{ revenueBreakdown().excludedInflowsByInternalCategoryTotal | currency: 'EUR' : 'symbol' : '1.2-2' }}
+                      </strong>
+                    }
+                    @if (revenueBreakdown().excludedOutflowsByInternalCategoryCount > 0) {
+                      <strong class="tabular-nums">
+                        -{{ revenueBreakdown().excludedOutflowsByInternalCategoryTotal | currency: 'EUR' : 'symbol' : '1.2-2' }}
+                      </strong>
+                    }
+                  </span>
+                }
+              </div>
+            </div>
+          </div>
+        }
+
         <!-- Graphiques principaux -->
         <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
           <!-- Donut Dépenses par catégorie -->
@@ -290,7 +465,11 @@ interface TopMerchant {
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h2 class="text-base font-semibold text-slate-900 dark:text-white">
-                  Dépenses par catégorie
+                  {{
+                    isMonthlyAverageMode()
+                      ? 'Dépenses moyennes / mois par catégorie'
+                      : 'Dépenses par catégorie'
+                  }}
                 </h2>
                 <p class="text-xs text-slate-500 dark:text-slate-400">
                   Cliquez sur une tranche pour filtrer · couleurs personnalisées
@@ -362,7 +541,7 @@ interface TopMerchant {
                         <span class="text-[11px] text-slate-400">({{ slice.count }})</span>
                       </span>
                       <span class="ml-3 shrink-0 font-semibold tabular-nums text-slate-900 dark:text-white">
-                        {{ slice.total | currency: 'EUR' : 'symbol' : '1.0-0' }}
+                        {{ slice.total | currency: 'EUR' : 'symbol' : '1.0-0' }}@if (isMonthlyAverageMode()) {<span class="font-normal text-slate-400">/mois</span>}
                         <span class="ml-1 font-normal text-slate-400">
                           {{ slice.sharePct | number: '1.0-0' }}%
                         </span>
@@ -403,7 +582,7 @@ interface TopMerchant {
                               <span class="text-[10px] text-slate-400">({{ sub.count }})</span>
                             </span>
                             <span class="shrink-0 font-semibold tabular-nums text-slate-800 dark:text-slate-100">
-                              {{ sub.total | currency: 'EUR' : 'symbol' : '1.0-0' }}
+                              {{ sub.total | currency: 'EUR' : 'symbol' : '1.0-0' }}@if (isMonthlyAverageMode()) {<span class="font-normal text-slate-400">/mois</span>}
                               <span class="ml-1 font-normal text-slate-400">
                                 {{ sub.sharePct | number: '1.0-0' }}%
                               </span>
@@ -434,8 +613,13 @@ interface TopMerchant {
                 Évolution mensuelle des dépenses & revenus
               </h2>
               <p class="text-xs text-slate-500 dark:text-slate-400">
-                Barres empilées ({{ monthlyGroupingLabel() }}) aux couleurs des catégories + courbe
-                verte des revenus
+                @if (isMonthlyAverageMode()) {
+                  Barres empilées ({{ monthlyGroupingLabel() }}) aux couleurs des catégories +
+                  moyennes mensuelles en pointillés
+                } @else {
+                  Barres empilées ({{ monthlyGroupingLabel() }}) aux couleurs des catégories + courbe
+                  verte des revenus
+                }
               </p>
             </div>
 
@@ -466,7 +650,11 @@ interface TopMerchant {
                 }
               </h2>
               <p class="text-xs text-slate-500 dark:text-slate-400">
-                Classés par montant total dépensé sur la période sélectionnée
+                {{
+                  isMonthlyAverageMode()
+                    ? 'Classés par dépense moyenne mensuelle sur la dernière année'
+                    : 'Classés par montant total dépensé sur la période sélectionnée'
+                }}
               </p>
             </div>
             <a
@@ -498,7 +686,7 @@ interface TopMerchant {
                       <span class="shrink-0 text-xs text-slate-400">({{ m.count }}×)</span>
                     </div>
                     <span class="shrink-0 font-bold tabular-nums text-slate-900 dark:text-white">
-                      {{ m.total | currency: 'EUR' : 'symbol' : '1.2-2' }}
+                      {{ m.total | currency: 'EUR' : 'symbol' : '1.2-2' }}@if (isMonthlyAverageMode()) {<span class="text-xs font-normal text-slate-400">/mois</span>}
                     </span>
                   </div>
                   <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
@@ -550,6 +738,22 @@ export class DashboardComponent implements OnDestroy {
     return Array.from(years).sort((a, b) => b - a);
   });
 
+  readonly isMonthlyAverageMode = computed(() => this.periodMode() === 'last12m_avg');
+
+  readonly rollingYearWindow = computed<RollingYearWindow>(() => {
+    const dates = this.state.activeTransactions().map((tx) => tx.date);
+    return computeRollingYearWindow(dates);
+  });
+
+  readonly rollingYearBadge = computed(() => {
+    const win = this.rollingYearWindow();
+    return `${formatIsoDateFr(win.from)} → ${formatIsoDateFr(win.to)} · ÷ ${win.monthsDivisor} mois`;
+  });
+
+  readonly amountDivisor = computed<number>(() =>
+    this.isMonthlyAverageMode() ? this.rollingYearWindow().monthsDivisor : 1,
+  );
+
   readonly periodLabel = computed(() => {
     switch (this.periodMode()) {
       case 'month':
@@ -558,46 +762,203 @@ export class DashboardComponent implements OnDestroy {
         return `Trimestre T${this.selectedQuarter()} ${this.selectedYear()}`;
       case 'year':
         return `Année ${this.selectedYear()}`;
+      case 'last12m_avg': {
+        const win = this.rollingYearWindow();
+        return `Moyenne / mois (${formatIsoDateFr(win.from)} → ${formatIsoDateFr(win.to)}, ÷ ${win.monthsDivisor} mois)`;
+      }
       case 'custom':
         return `Du ${this.customFrom()} au ${this.customTo()}`;
       case 'all':
+      default:
         return 'Tout l’historique';
     }
   });
 
-  /** Transactions actives (hors transferts ignorés) filtrées par période + transferts internes */
+  /** Transactions actives (hors transferts ignorés) filtrées par période + transferts internes, triées par date */
   readonly periodTransactions = computed<Transaction[]>(() => {
     const all = this.state.activeTransactions();
     const excludeTransfers = this.excludeInternalTransfers();
     const catMap = this.state.categoryMap();
     const mode = this.periodMode();
+    const rollingWin = mode === 'last12m_avg' ? this.rollingYearWindow() : null;
 
-    return all.filter((tx) => {
-      if (excludeTransfers && isInternalTransferCategory(tx.categoryId, catMap)) {
-        return false;
-      }
-
-      switch (mode) {
-        case 'all':
-          return true;
-        case 'year':
-          return tx.date.startsWith(String(this.selectedYear()));
-        case 'month':
-          return tx.date.startsWith(this.selectedMonth());
-        case 'quarter': {
-          const y = Number(tx.date.slice(0, 4));
-          const m = Number(tx.date.slice(5, 7));
-          const q = Math.floor((m - 1) / 3) + 1;
-          return y === this.selectedYear() && q === this.selectedQuarter();
+    return all
+      .filter((tx) => {
+        if (excludeTransfers && isInternalTransferCategory(tx.categoryId, catMap)) {
+          return false;
         }
-        case 'custom':
-          return (
-            (!this.customFrom() || tx.date >= this.customFrom()) &&
-            (!this.customTo() || tx.date <= this.customTo())
-          );
-      }
-    });
+        return this.matchesSelectedPeriod(tx, mode, rollingWin);
+      })
+      .sort(compareTransactionsByDateDesc);
   });
+
+  /** Répartition des revenus & dépenses par compte/tag + transferts exclus sur la période active */
+  readonly revenueBreakdown = computed(() => {
+    const mode = this.periodMode();
+    const rollingWin = mode === 'last12m_avg' ? this.rollingYearWindow() : null;
+    const excludeTransfers = this.excludeInternalTransfers();
+    const catMap = this.state.categoryMap();
+    const divisor = this.amountDivisor();
+
+    const byAccount = new Map<
+      string,
+      { key: string; label: string; color: string; income: number; expenses: number; count: number }
+    >();
+    let excludedInflowsByTransferRuleTotal = 0;
+    let excludedInflowsByTransferRuleCount = 0;
+    let excludedOutflowsByTransferRuleTotal = 0;
+    let excludedOutflowsByTransferRuleCount = 0;
+    let excludedInflowsByInternalCategoryTotal = 0;
+    let excludedInflowsByInternalCategoryCount = 0;
+    let excludedOutflowsByInternalCategoryTotal = 0;
+    let excludedOutflowsByInternalCategoryCount = 0;
+
+    for (const tx of this.state.transactions()) {
+      if (!this.matchesSelectedPeriod(tx, mode, rollingWin)) continue;
+
+      if (tx.ignoredTransfer) {
+        if (tx.amount >= 0) {
+          excludedInflowsByTransferRuleTotal += tx.amount;
+          excludedInflowsByTransferRuleCount++;
+        } else {
+          excludedOutflowsByTransferRuleTotal += Math.abs(tx.amount);
+          excludedOutflowsByTransferRuleCount++;
+        }
+        continue;
+      }
+
+      if (excludeTransfers && isInternalTransferCategory(tx.categoryId, catMap)) {
+        if (tx.amount >= 0) {
+          excludedInflowsByInternalCategoryTotal += tx.amount;
+          excludedInflowsByInternalCategoryCount++;
+        } else {
+          excludedOutflowsByInternalCategoryTotal += Math.abs(tx.amount);
+          excludedOutflowsByInternalCategoryCount++;
+        }
+        continue;
+      }
+
+      const iban = tx.accountIban?.trim() || '__missing__';
+      const tag = this.state.getTransactionFileTag(tx);
+      const prev = byAccount.get(iban);
+      if (prev) {
+        if (tx.amount >= 0) prev.income += tx.amount;
+        else prev.expenses += Math.abs(tx.amount);
+        prev.count++;
+      } else {
+        byAccount.set(iban, {
+          key: iban,
+          label:
+            iban === '__missing__'
+              ? 'Compte non renseigné'
+              : tag
+                ? `${tag.name} (${iban.slice(-4)})`
+                : iban,
+          color: tag?.color ?? (iban === '__missing__' ? '#f59e0b' : '#10b981'),
+          income: tx.amount >= 0 ? tx.amount : 0,
+          expenses: tx.amount < 0 ? Math.abs(tx.amount) : 0,
+          count: 1,
+        });
+      }
+    }
+
+    return {
+      accounts: Array.from(byAccount.values())
+        .map((a) => ({
+          ...a,
+          income: a.income / divisor,
+          expenses: a.expenses / divisor,
+        }))
+        .sort((a, b) => b.income + b.expenses - (a.income + a.expenses)),
+      excludedInflowsByTransferRuleTotal: excludedInflowsByTransferRuleTotal / divisor,
+      excludedInflowsByTransferRuleCount,
+      excludedOutflowsByTransferRuleTotal: excludedOutflowsByTransferRuleTotal / divisor,
+      excludedOutflowsByTransferRuleCount,
+      excludedInflowsByInternalCategoryTotal: excludedInflowsByInternalCategoryTotal / divisor,
+      excludedInflowsByInternalCategoryCount,
+      excludedOutflowsByInternalCategoryTotal: excludedOutflowsByInternalCategoryTotal / divisor,
+      excludedOutflowsByInternalCategoryCount,
+    };
+  });
+
+  /** Paramètres de lien vers Transactions pour n'afficher que les transferts ignorés de la période active */
+  readonly ignoredTransfersQueryParams = computed<Record<string, string>>(() => {
+    const params: Record<string, string> = { ignored: 'only' };
+    switch (this.periodMode()) {
+      case 'year': {
+        const y = this.selectedYear();
+        params['from'] = `${y}-01-01`;
+        params['to'] = `${y}-12-31`;
+        break;
+      }
+      case 'month': {
+        const ym = this.selectedMonth();
+        const [yStr, mStr] = ym.split('-');
+        const y = Number(yStr);
+        const m = Number(mStr);
+        if (Number.isFinite(y) && Number.isFinite(m) && m >= 1 && m <= 12) {
+          const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+          params['from'] = `${ym}-01`;
+          params['to'] = `${ym}-${String(lastDay).padStart(2, '0')}`;
+        }
+        break;
+      }
+      case 'quarter': {
+        const y = this.selectedYear();
+        const q = this.selectedQuarter();
+        const startMonth = (q - 1) * 3 + 1;
+        const endMonth = q * 3;
+        const lastDay = new Date(Date.UTC(y, endMonth, 0)).getUTCDate();
+        params['from'] = `${y}-${String(startMonth).padStart(2, '0')}-01`;
+        params['to'] = `${y}-${String(endMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+        break;
+      }
+      case 'last12m_avg': {
+        const win = this.rollingYearWindow();
+        params['from'] = win.from;
+        params['to'] = win.to;
+        break;
+      }
+      case 'custom': {
+        if (this.customFrom()) params['from'] = this.customFrom();
+        if (this.customTo()) params['to'] = this.customTo();
+        break;
+      }
+      case 'all':
+      default:
+        break;
+    }
+    return params;
+  });
+
+  private matchesSelectedPeriod(
+    tx: Transaction,
+    mode: PeriodMode,
+    rollingWin: RollingYearWindow | null,
+  ): boolean {
+    switch (mode) {
+      case 'all':
+      default:
+        return true;
+      case 'year':
+        return tx.date.startsWith(String(this.selectedYear()));
+      case 'last12m_avg':
+        return rollingWin !== null && tx.date >= rollingWin.from && tx.date <= rollingWin.to;
+      case 'month':
+        return tx.date.startsWith(this.selectedMonth());
+      case 'quarter': {
+        const y = Number(tx.date.slice(0, 4));
+        const m = Number(tx.date.slice(5, 7));
+        const q = Math.floor((m - 1) / 3) + 1;
+        return y === this.selectedYear() && q === this.selectedQuarter();
+      }
+      case 'custom':
+        return (
+          (!this.customFrom() || tx.date >= this.customFrom()) &&
+          (!this.customTo() || tx.date <= this.customTo())
+        );
+    }
+  }
 
   /** Si une sous-catégorie de niveau 2 est sélectionnée, retourne l'ID de son parent niveau 1 */
   readonly selectedParentId = computed<string | null>(() => {
@@ -634,27 +995,40 @@ export class DashboardComponent implements OnDestroy {
 
   readonly kpis = computed(() => {
     const list = this.filteredTransactions();
-    let income = 0;
-    let expenses = 0;
+    const divisor = this.amountDivisor();
+    let totalIncome = 0;
+    let totalExpenses = 0;
     let categorized = 0;
     const validIds = new Set(this.state.rules().categories.map((c) => c.id));
 
     for (const tx of list) {
       if (tx.amount >= 0) {
-        income += tx.amount;
+        totalIncome += tx.amount;
       } else {
-        expenses += Math.abs(tx.amount);
+        totalExpenses += Math.abs(tx.amount);
       }
       if (tx.categoryId && tx.categoryId !== UNCATEGORIZED_ID && validIds.has(tx.categoryId)) {
         categorized++;
       }
     }
 
-    const net = income - expenses;
-    const savingsRate = income > 0 ? ((income - expenses) / income) * 100 : 0;
+    const totalNet = totalIncome - totalExpenses;
+    const income = totalIncome / divisor;
+    const expenses = totalExpenses / divisor;
+    const net = totalNet / divisor;
+    const savingsRate = totalIncome > 0 ? ((totalIncome - totalExpenses) / totalIncome) * 100 : 0;
     const categorizedPct = list.length > 0 ? (categorized / list.length) * 100 : 100;
 
-    return { income, expenses, net, savingsRate, categorizedPct };
+    return {
+      income,
+      expenses,
+      net,
+      totalIncome,
+      totalExpenses,
+      totalNet,
+      savingsRate,
+      categorizedPct,
+    };
   });
 
   /** Tranches du Donut : regroupées par Niveau 1 ou détaillées par Niveau 2 selon `chartLevel()` */
@@ -662,6 +1036,7 @@ export class DashboardComponent implements OnDestroy {
     const list = this.periodTransactions();
     const catMap = this.state.categoryMap();
     const level = this.chartLevel();
+    const divisor = this.amountDivisor();
     const totals = new Map<string, { total: number; count: number }>();
     let grandTotal = 0;
 
@@ -706,7 +1081,7 @@ export class DashboardComponent implements OnDestroy {
           categoryId,
           name,
           color,
-          total: Math.round(data.total * 100) / 100,
+          total: Math.round((data.total / divisor) * 100) / 100,
           count: data.count,
           sharePct: grandTotal > 0 ? (data.total / grandTotal) * 100 : 0,
         };
@@ -722,6 +1097,7 @@ export class DashboardComponent implements OnDestroy {
 
     const categories = this.state.rules().categories;
     const catMap = this.state.categoryMap();
+    const divisor = this.amountDivisor();
     const children = categories.filter((c) => c.parentId === parentId);
     if (children.length === 0) return [];
 
@@ -751,7 +1127,7 @@ export class DashboardComponent implements OnDestroy {
           categoryId: cid,
           name: cid === parentId ? `${cat?.name ?? 'Catégorie'} (général)` : (cat?.name ?? 'Autre'),
           color: getCategoryEffectiveColor(cid, catMap, '#94a3b8'),
-          total: Math.round(data.total * 100) / 100,
+          total: Math.round((data.total / divisor) * 100) / 100,
           count: data.count,
           sharePct: parentTotal > 0 ? (data.total / parentTotal) * 100 : 0,
         };
@@ -779,6 +1155,7 @@ export class DashboardComponent implements OnDestroy {
 
   readonly topMerchants = computed<TopMerchant[]>(() => {
     const list = this.filteredTransactions();
+    const divisor = this.amountDivisor();
     const byMerchant = new Map<string, { total: number; count: number }>();
 
     for (const tx of list) {
@@ -797,7 +1174,7 @@ export class DashboardComponent implements OnDestroy {
     const sorted = Array.from(byMerchant.entries())
       .map(([name, data]) => ({
         name,
-        total: Math.round(data.total * 100) / 100,
+        total: Math.round((data.total / divisor) * 100) / 100,
         count: data.count,
         sharePct: 0,
       }))
@@ -817,7 +1194,10 @@ export class DashboardComponent implements OnDestroy {
       const txs = this.state.activeTransactions();
       if (!this.initializedYearFromData && txs.length > 0) {
         this.initializedYearFromData = true;
-        const latestDate = txs[0].date;
+        const latestDate = txs.reduce(
+          (max, tx) => (tx.date > max ? tx.date : max),
+          txs[0].date,
+        );
         const latestYear = Number(latestDate.slice(0, 4));
         if (Number.isFinite(latestYear)) {
           this.selectedYear.set(latestYear);
@@ -835,6 +1215,7 @@ export class DashboardComponent implements OnDestroy {
       const activeCat = this.selectedCategoryId();
       const activeL1 = this.activeLevel1Id();
       const level = this.chartLevel();
+      const isAvg = this.isMonthlyAverageMode();
       const dark = this.theme.isDark();
 
       if (!canvasEl || slices.length === 0) {
@@ -883,7 +1264,8 @@ export class DashboardComponent implements OnDestroy {
                 label: (ctx) => {
                   const val = Number(ctx.raw ?? 0);
                   const pct = slices[ctx.dataIndex]?.sharePct ?? 0;
-                  return ` ${ctx.label}: ${val.toFixed(2)} € (${pct.toFixed(1)} %)`;
+                  const unit = isAvg ? ' €/mois' : ' €';
+                  return ` ${ctx.label}: ${val.toFixed(2)}${unit} (${pct.toFixed(1)} %)`;
                 },
               },
             },
@@ -899,6 +1281,8 @@ export class DashboardComponent implements OnDestroy {
       const txs = this.filteredTransactions();
       const catMap = this.state.categoryMap();
       const groupLevel = this.monthlyGroupingLevel();
+      const isAvg = this.isMonthlyAverageMode();
+      const kpi = this.kpis();
       const dark = this.theme.isDark();
 
       if (!canvasEl || months.length === 0) {
@@ -966,8 +1350,46 @@ export class DashboardComponent implements OnDestroy {
         pointHoverRadius: 5,
         tension: 0.25,
         fill: false,
+        stack: 'income-line',
         order: 1,
       };
+
+      const avgLineDatasets = isAvg
+        ? [
+            {
+              type: 'line' as const,
+              label: 'Moy. dépenses / mois',
+              data: months.map(() => Math.round(kpi.expenses * 100) / 100),
+              borderColor: '#f43f5e',
+              backgroundColor: '#f43f5e',
+              borderWidth: 2,
+              borderDash: [6, 4],
+              pointRadius: 0,
+              pointHoverRadius: 4,
+              fill: false,
+              stack: 'avg-expenses-line',
+              order: 0,
+            },
+            ...(kpi.income > 0
+              ? [
+                  {
+                    type: 'line' as const,
+                    label: 'Moy. revenus / mois',
+                    data: months.map(() => Math.round(kpi.income * 100) / 100),
+                    borderColor: '#059669',
+                    backgroundColor: '#059669',
+                    borderWidth: 2,
+                    borderDash: [6, 4],
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    fill: false,
+                    stack: 'avg-income-line',
+                    order: 0,
+                  },
+                ]
+              : []),
+          ]
+        : [];
 
       const textColor = dark ? '#94a3b8' : '#475569';
       const gridColor = dark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.22)';
@@ -977,7 +1399,7 @@ export class DashboardComponent implements OnDestroy {
         type: 'bar',
         data: {
           labels: months,
-          datasets: [...barDatasets, incomeDataset],
+          datasets: [...barDatasets, incomeDataset, ...avgLineDatasets],
         },
         options: {
           responsive: true,

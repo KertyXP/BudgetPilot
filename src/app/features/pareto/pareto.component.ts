@@ -7,6 +7,14 @@ import {
   CategorizationEngineService,
   ParetoGroup,
 } from '../../core/services/categorization-engine.service';
+import {
+  FileTag,
+  Transaction,
+  TransactionPreviewInfo,
+  compareTransactionsByDateDesc,
+  formatIsoDateFr,
+  parseTransactionPreview,
+} from '../../models';
 
 interface GroupDraftForm {
   ruleType: 'iban' | 'keyword';
@@ -163,6 +171,19 @@ interface GroupDraftForm {
                         {{ group.iban }}
                       </code>
                     }
+                    @for (fileTag of getGroupFileTags(group); track fileTag.id) {
+                      <span
+                        class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                        [style.background-color]="fileTag.color + '1a'"
+                        [style.color]="fileTag.color"
+                      >
+                        <span
+                          class="h-1.5 w-1.5 rounded-full"
+                          [style.background-color]="fileTag.color"
+                        ></span>
+                        {{ fileTag.name }}
+                      </span>
+                    }
                   </div>
 
                   <p class="text-xs text-slate-500 dark:text-slate-400">
@@ -208,15 +229,92 @@ interface GroupDraftForm {
                 </div>
               </div>
 
-              <!-- Aperçu des libellés -->
-              @if (group.sampleDetails.length > 0) {
+              <!-- Aperçu lisible des opérations : Prix · Date · Communication · Reste pertinent -->
+              @if (group.transactions.length > 0) {
+                @let previewRows = getPreviewTransactions(group);
                 <div class="mt-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-                  <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Aperçu des libellés bancaires
-                  </p>
-                  <ul class="mt-1.5 space-y-1 text-xs text-slate-600 dark:text-slate-300">
-                    @for (sample of group.sampleDetails; track sample) {
-                      <li class="truncate font-mono text-[11px]">• {{ sample }}</li>
+                  <div class="flex items-center justify-between gap-2">
+                    <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Aperçu des opérations ({{ group.transactions.length }})
+                    </p>
+                    @if (group.transactions.length > 5) {
+                      <button
+                        type="button"
+                        (click)="toggleExpandedGroup(group.key)"
+                        class="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                      >
+                        {{
+                          isGroupExpanded(group.key)
+                            ? 'Réduire'
+                            : 'Tout afficher (' + group.transactions.length + ')'
+                        }}
+                      </button>
+                    }
+                  </div>
+
+                  <ul class="mt-2 divide-y divide-slate-200/70 dark:divide-slate-700/60">
+                    @for (tx of previewRows; track tx.id) {
+                      @let info = getPreviewInfo(tx, group.displayLabel);
+                      <li
+                        class="flex flex-col gap-1 py-1.5 text-xs sm:flex-row sm:items-baseline sm:gap-3"
+                        [title]="tx.details"
+                      >
+                        <!-- Prix & Date -->
+                        <div class="flex shrink-0 items-baseline gap-2.5">
+                          <span
+                            class="min-w-[82px] text-right font-bold tabular-nums"
+                            [class]="
+                              tx.amount >= 0
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-slate-900 dark:text-white'
+                            "
+                          >
+                            {{ tx.amount | currency: tx.currency : 'symbol' : '1.2-2' }}
+                          </span>
+                          <span class="shrink-0 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                            {{ formatDate(tx.date) }}
+                          </span>
+                          @if (state.getTransactionFileTag(tx); as txFileTag) {
+                            <span
+                              class="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
+                              [style.background-color]="txFileTag.color + '1a'"
+                              [style.color]="txFileTag.color"
+                            >
+                              <span
+                                class="h-1.5 w-1.5 rounded-full"
+                                [style.background-color]="txFileTag.color"
+                              ></span>
+                              {{ txFileTag.name }}
+                            </span>
+                          }
+                        </div>
+
+                        <!-- Communication & Reste pertinent -->
+                        <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          @if (info.communication) {
+                            <span class="font-medium text-slate-800 dark:text-slate-100">
+                              {{ info.communication }}
+                            </span>
+                          }
+                          @if (info.channel) {
+                            <span
+                              class="rounded-md bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-700/80 dark:text-slate-300"
+                            >
+                              {{ info.channel }}
+                            </span>
+                          }
+                          @if (info.extra) {
+                            <span class="truncate text-slate-500 dark:text-slate-400">
+                              {{ info.extra }}
+                            </span>
+                          }
+                          @if (!info.communication && !info.channel && !info.extra) {
+                            <span class="truncate text-slate-500 dark:text-slate-400">
+                              {{ tx.counterpartyName || tx.details }}
+                            </span>
+                          }
+                        </div>
+                      </li>
                     }
                   </ul>
                 </div>
@@ -356,6 +454,7 @@ export class ParetoComponent {
 
   readonly groups = this.state.paretoGroups;
   readonly savingGroupKey = signal<string | null>(null);
+  readonly expandedGroups = signal<Set<string>>(new Set());
 
   private readonly drafts = new Map<string, GroupDraftForm>();
 
@@ -369,6 +468,43 @@ export class ParetoComponent {
     const idx = list.findIndex((g) => g.cumulativeSharePct >= 80);
     return idx === -1 ? list.length : idx + 1;
   });
+
+  formatDate(isoDate: string): string {
+    return formatIsoDateFr(isoDate);
+  }
+
+  getPreviewInfo(tx: Transaction, groupLabel: string): TransactionPreviewInfo {
+    return parseTransactionPreview(tx, groupLabel);
+  }
+
+  getGroupFileTags(group: ParetoGroup): FileTag[] {
+    const seen = new Map<string, FileTag>();
+    for (const tx of group.transactions) {
+      const tag = this.state.getTransactionFileTag(tx);
+      if (tag && !seen.has(tag.id)) {
+        seen.set(tag.id, tag);
+      }
+    }
+    return Array.from(seen.values());
+  }
+
+  getPreviewTransactions(group: ParetoGroup): Transaction[] {
+    const sorted = [...group.transactions].sort(compareTransactionsByDateDesc);
+    return this.isGroupExpanded(group.key) ? sorted : sorted.slice(0, 5);
+  }
+
+  isGroupExpanded(groupKey: string): boolean {
+    return this.expandedGroups().has(groupKey);
+  }
+
+  toggleExpandedGroup(groupKey: string): void {
+    this.expandedGroups.update((curr) => {
+      const next = new Set(curr);
+      if (next.has(groupKey)) next.delete(groupKey);
+      else next.add(groupKey);
+      return next;
+    });
+  }
 
   getDraft(group: ParetoGroup): GroupDraftForm {
     let draft = this.drafts.get(group.key);

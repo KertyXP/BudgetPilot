@@ -6,6 +6,7 @@ import { BudgetStateService } from '../../core/services/budget-state.service';
 import {
   Transaction,
   UNCATEGORIZED_ID,
+  compareTransactionsByDateDesc,
   getCategoryAndDescendantIds,
 } from '../../models';
 
@@ -20,10 +21,19 @@ import {
           <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Transactions</h1>
           <p class="text-sm text-slate-500 dark:text-slate-400">
             {{ filteredTransactions().length }} résultat(s) sur
-            {{ showIgnoredTransfers() ? state.transactions().length : state.activeTransactions().length }}
+            {{ baseTransactions().length }}
             opération(s)
-            @if (!showIgnoredTransfers() && state.ignoredCount() > 0) {
+            @if (ignoredFilter() === 'exclude' && state.ignoredCount() > 0) {
               <span> · {{ state.ignoredCount() }} transfert(s) ignoré(s) masqué(s)</span>
+            } @else if (ignoredFilter() === 'only') {
+              <span class="font-medium text-indigo-600 dark:text-indigo-400">
+                · Transferts ignorés uniquement
+              </span>
+            }
+            @if (dateFrom() || dateTo()) {
+              <span>
+                · Période {{ dateFrom() || '…' }} → {{ dateTo() || '…' }}
+              </span>
             }
           </p>
         </div>
@@ -40,6 +50,45 @@ import {
           </span>
         </div>
       </div>
+
+      <!-- Répartition par compte / tag (vérification de la fusion multi-CSV) -->
+      @if (accountSummaryPills().length > 0) {
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <button
+            type="button"
+            (click)="selectedAccountIban.set('all'); pageSize.set(50)"
+            class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition"
+            [class]="
+              selectedAccountIban() === 'all'
+                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+            "
+          >
+            Tous les comptes ({{ baseTransactions().length }})
+          </button>
+
+          @for (acc of accountSummaryPills(); track acc.key) {
+            <button
+              type="button"
+              (click)="selectedAccountIban.set(selectedAccountIban() === acc.key ? 'all' : acc.key); pageSize.set(50)"
+              class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition"
+              [style.background-color]="
+                selectedAccountIban() === acc.key
+                  ? acc.color
+                  : acc.color + '1a'
+              "
+              [style.color]="selectedAccountIban() === acc.key ? '#ffffff' : acc.color"
+            >
+              <span
+                class="h-2 w-2 rounded-full"
+                [style.background-color]="selectedAccountIban() === acc.key ? '#ffffff' : acc.color"
+              ></span>
+              <span>{{ acc.label }}</span>
+              <span class="opacity-80">({{ acc.count }})</span>
+            </button>
+          }
+        </div>
+      }
 
       <!-- Barre de filtres -->
       <div
@@ -80,6 +129,23 @@ import {
           </select>
         </div>
 
+        @if (state.fileTags().length > 0) {
+          <div>
+            <label class="mb-1 block text-[11px] font-medium text-slate-500">Tag fichier / compte</label>
+            <select
+              [ngModel]="selectedFileTag()"
+              (ngModelChange)="selectedFileTag.set($event); pageSize.set(50)"
+              class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+            >
+              <option value="all">Tous les tags</option>
+              <option value="untagged">Sans tag</option>
+              @for (tag of state.fileTags(); track tag.id) {
+                <option [value]="tag.id">{{ tag.name }}</option>
+              }
+            </select>
+          </div>
+        }
+
         <div>
           <label class="mb-1 block text-[11px] font-medium text-slate-500">Montant min (€)</label>
           <input
@@ -115,15 +181,19 @@ import {
             Non catégorisées uniquement
           </label>
           @if (state.ignoredCount() > 0) {
-            <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
-              <input
-                type="checkbox"
-                [ngModel]="showIgnoredTransfers()"
-                (ngModelChange)="showIgnoredTransfers.set($event); pageSize.set(50)"
-                class="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
-              />
-              Voir transferts ignorés ({{ state.ignoredCount() }})
-            </label>
+            <div>
+              <label class="mb-1 block text-[11px] font-medium text-slate-500">Transferts ignorés</label>
+              <select
+                [ngModel]="ignoredFilter()"
+                (ngModelChange)="ignoredFilter.set($event); pageSize.set(50)"
+                aria-label="Filtre transferts ignorés"
+                class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              >
+                <option value="exclude">Masquer ({{ state.ignoredCount() }})</option>
+                <option value="include">Tout afficher</option>
+                <option value="only">Ignorés uniquement ({{ state.ignoredCount() }})</option>
+              </select>
+            </div>
           }
           <button
             type="button"
@@ -162,6 +232,19 @@ import {
                       <span class="truncate text-sm font-semibold text-slate-900 dark:text-white">
                         {{ tx.merchantName || tx.counterpartyName }}
                       </span>
+                      @if (state.getTransactionFileTag(tx); as fileTag) {
+                        <span
+                          class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-semibold"
+                          [style.background-color]="fileTag.color + '1a'"
+                          [style.color]="fileTag.color"
+                        >
+                          <span
+                            class="h-1.5 w-1.5 rounded-full"
+                            [style.background-color]="fileTag.color"
+                          ></span>
+                          {{ fileTag.name }}
+                        </span>
+                      }
                       @if (tx.ignoredTransfer) {
                         <span
                           class="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200"
@@ -284,24 +367,86 @@ export class TransactionsComponent implements OnInit {
 
   readonly searchText = signal('');
   readonly selectedCategory = signal<string>('all');
+  readonly selectedFileTag = signal<string>('all');
+  readonly selectedAccountIban = signal<string>('all');
   readonly onlyUncategorized = signal<boolean>(false);
-  readonly showIgnoredTransfers = signal<boolean>(false);
+  readonly ignoredFilter = signal<'exclude' | 'include' | 'only'>('exclude');
+  readonly dateFrom = signal<string | null>(null);
+  readonly dateTo = signal<string | null>(null);
   readonly minAmount = signal<string | number | null>(null);
   readonly maxAmount = signal<string | number | null>(null);
   readonly pageSize = signal<number>(50);
 
   ngOnInit(): void {
-    const categoryParam = this.route.snapshot.queryParamMap.get('category');
+    const params = this.route.snapshot.queryParamMap;
+    const categoryParam = params.get('category');
     if (categoryParam) {
       this.selectedCategory.set(categoryParam);
     }
+    const ignoredParam = params.get('ignored');
+    if (ignoredParam === 'only') {
+      this.ignoredFilter.set('only');
+    } else if (ignoredParam === '1' || ignoredParam === 'true' || ignoredParam === 'include') {
+      this.ignoredFilter.set('include');
+    }
+    const fromParam = params.get('from');
+    if (fromParam) {
+      this.dateFrom.set(fromParam);
+    }
+    const toParam = params.get('to');
+    if (toParam) {
+      this.dateTo.set(toParam);
+    }
   }
+
+  readonly baseTransactions = computed<Transaction[]>(() => {
+    switch (this.ignoredFilter()) {
+      case 'only':
+        return this.state.ignoredTransactions();
+      case 'include':
+        return this.state.transactions();
+      case 'exclude':
+      default:
+        return this.state.activeTransactions();
+    }
+  });
+
+  readonly accountSummaryPills = computed(() => {
+    const source = this.baseTransactions();
+    const map = new Map<string, { key: string; label: string; color: string; count: number }>();
+
+    for (const tx of source) {
+      const iban = tx.accountIban?.trim() || '__missing__';
+      const tag = this.state.getTransactionFileTag(tx);
+      const prev = map.get(iban);
+      if (prev) {
+        prev.count++;
+      } else {
+        map.set(iban, {
+          key: iban,
+          label:
+            iban === '__missing__'
+              ? 'Compte non renseigné'
+              : tag
+                ? `${tag.name} (${iban.slice(-4)})`
+                : iban,
+          color: tag?.color ?? (iban === '__missing__' ? '#f59e0b' : '#6366f1'),
+          count: 1,
+        });
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => b.count - a.count);
+  });
 
   readonly filteredTransactions = computed<Transaction[]>(() => {
     const query = this.searchText().trim().toLowerCase();
     const cat = this.selectedCategory();
+    const fileTagFilter = this.selectedFileTag();
+    const accountFilter = this.selectedAccountIban();
     const onlyUncat = this.onlyUncategorized();
-    const showIgnored = this.showIgnoredTransfers();
+    const from = this.dateFrom();
+    const to = this.dateTo();
     const min = this.parseOptionalNumber(this.minAmount());
     const max = this.parseOptionalNumber(this.maxAmount());
     const categories = this.state.rules().categories;
@@ -311,46 +456,61 @@ export class TransactionsComponent implements OnInit {
         ? getCategoryAndDescendantIds(cat, categories)
         : null;
 
-    return this.state.transactions().filter((tx) => {
-      if (!showIgnored && tx.ignoredTransfer) {
-        return false;
-      }
+    return this.baseTransactions()
+      .filter((tx) => {
+        if (from && tx.date < from) return false;
+        if (to && tx.date > to) return false;
 
-      const effectiveCat =
-        tx.categoryId && validIds.has(tx.categoryId) ? tx.categoryId : UNCATEGORIZED_ID;
+        if (accountFilter !== 'all') {
+          const txAccKey = tx.accountIban?.trim() || '__missing__';
+          if (txAccKey !== accountFilter) return false;
+        }
 
-      if (onlyUncat && (effectiveCat !== UNCATEGORIZED_ID || tx.ignoredTransfer)) {
-        return false;
-      }
+        const effectiveCat =
+          tx.categoryId && validIds.has(tx.categoryId) ? tx.categoryId : UNCATEGORIZED_ID;
 
-      if (cat === UNCATEGORIZED_ID && effectiveCat !== UNCATEGORIZED_ID) {
-        return false;
-      }
+        if (onlyUncat && (effectiveCat !== UNCATEGORIZED_ID || tx.ignoredTransfer)) {
+          return false;
+        }
 
-      if (allowedCategoryIds && !allowedCategoryIds.has(effectiveCat)) {
-        return false;
-      }
+        if (cat === UNCATEGORIZED_ID && effectiveCat !== UNCATEGORIZED_ID) {
+          return false;
+        }
 
-      if (min !== null && tx.amount < min) return false;
-      if (max !== null && tx.amount > max) return false;
+        if (allowedCategoryIds && !allowedCategoryIds.has(effectiveCat)) {
+          return false;
+        }
 
-      if (query) {
-        const hay = [
-          tx.merchantName ?? '',
-          tx.counterpartyName ?? '',
-          tx.details ?? '',
-          tx.accountIban ?? '',
-          tx.counterpartyIban ?? '',
-          tx.sequenceNumber ?? '',
-          tx.date,
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!hay.includes(query)) return false;
-      }
+        const txFileTag = this.state.getTransactionFileTag(tx);
+        if (fileTagFilter === 'untagged' && txFileTag) {
+          return false;
+        }
+        if (fileTagFilter !== 'all' && fileTagFilter !== 'untagged' && txFileTag?.id !== fileTagFilter) {
+          return false;
+        }
 
-      return true;
-    });
+        if (min !== null && tx.amount < min) return false;
+        if (max !== null && tx.amount > max) return false;
+
+        if (query) {
+          const hay = [
+            tx.merchantName ?? '',
+            tx.counterpartyName ?? '',
+            tx.details ?? '',
+            tx.accountIban ?? '',
+            tx.counterpartyIban ?? '',
+            tx.sequenceNumber ?? '',
+            txFileTag?.name ?? '',
+            tx.date,
+          ]
+            .join(' ')
+            .toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+
+        return true;
+      })
+      .sort(compareTransactionsByDateDesc);
   });
 
   readonly visibleTransactions = computed(() =>
@@ -413,8 +573,12 @@ export class TransactionsComponent implements OnInit {
   resetFilters(): void {
     this.searchText.set('');
     this.selectedCategory.set('all');
+    this.selectedFileTag.set('all');
+    this.selectedAccountIban.set('all');
     this.onlyUncategorized.set(false);
-    this.showIgnoredTransfers.set(false);
+    this.ignoredFilter.set('exclude');
+    this.dateFrom.set(null);
+    this.dateTo.set(null);
     this.minAmount.set(null);
     this.maxAmount.set(null);
     this.pageSize.set(50);

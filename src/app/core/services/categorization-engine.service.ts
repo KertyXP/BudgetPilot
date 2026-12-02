@@ -87,6 +87,11 @@ export function toCleanMerchantName(raw: string): string {
 export class CategorizationEngineService {
   /**
    * Vérifie si une transaction correspond à une règle d'exclusion de transfert (source / destination).
+   *
+   * Important : lorsqu'un seul des deux champs (`source` ou `destination`) est renseigné,
+   * la règle ne s'applique qu'à la CONTREPARTIE (`counterpartyIban` / `counterpartyName`),
+   * jamais uniquement au compte propre (`accountIban`) — sinon ignorer les transferts vers un
+   * second compte masquerait 100 % des opérations de ce second compte (salaire, paiements carte, etc.).
    */
   matchesIgnoredTransferRule(tx: Transaction, rule: IgnoredTransferRule): boolean {
     if (rule.enabled === false) {
@@ -101,19 +106,48 @@ export class CategorizationEngineService {
 
     const ep = getTransactionTransferEndpoints(tx);
 
-    const forward =
-      this.matchesEndpoint(srcPattern, ep.sourceIban, ep.sourceName) &&
-      this.matchesEndpoint(dstPattern, ep.destinationIban, ep.destinationName);
+    // Cas 1 : les deux extrémités sont renseignées -> correspondance exacte Source -> Destination
+    if (srcPattern && dstPattern) {
+      const forward =
+        this.matchesEndpoint(srcPattern, ep.sourceIban, ep.sourceName) &&
+        this.matchesEndpoint(dstPattern, ep.destinationIban, ep.destinationName);
 
-    if (forward) {
-      return true;
+      if (forward) {
+        return true;
+      }
+
+      if (rule.bidirectional) {
+        return (
+          this.matchesEndpoint(dstPattern, ep.sourceIban, ep.sourceName) &&
+          this.matchesEndpoint(srcPattern, ep.destinationIban, ep.destinationName)
+        );
+      }
+
+      return false;
     }
 
-    if (rule.bidirectional) {
-      return (
-        this.matchesEndpoint(dstPattern, ep.sourceIban, ep.sourceName) &&
-        this.matchesEndpoint(srcPattern, ep.destinationIban, ep.destinationName)
-      );
+    // Cas 2 : une seule extrémité est renseignée -> ne matcher que la contrepartie
+    const cpIban = normalizeIban(tx.counterpartyIban) || undefined;
+    const cpName = tx.counterpartyName?.trim() || undefined;
+    const isOutgoing = tx.amount < 0;
+
+    if (dstPattern) {
+      // Destination renseignée : contrepartie en sortie (amount < 0), ou en entrée si bidirectionnel
+      if (isOutgoing && this.matchesEndpoint(dstPattern, cpIban, cpName)) {
+        return true;
+      }
+      if (rule.bidirectional && !isOutgoing && this.matchesEndpoint(dstPattern, cpIban, cpName)) {
+        return true;
+      }
+      return false;
+    }
+
+    // Source renseignée : contrepartie en entrée (amount >= 0), ou en sortie si bidirectionnel
+    if (!isOutgoing && this.matchesEndpoint(srcPattern, cpIban, cpName)) {
+      return true;
+    }
+    if (rule.bidirectional && isOutgoing && this.matchesEndpoint(srcPattern, cpIban, cpName)) {
+      return true;
     }
 
     return false;

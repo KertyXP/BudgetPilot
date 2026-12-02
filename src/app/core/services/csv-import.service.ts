@@ -35,22 +35,22 @@ const REJECTED_STATUS_KEYWORDS = ['refus', 'rejet', 'geweigerd', 'rejected', 'de
 export class CsvImportService {
   /**
    * Parse un fichier CSV BNP Paribas Fortis (Belgique), déduplique en interne
-   * et par rapport aux IDs existants dans `transactions.json`.
+   * et par rapport aux transactions existantes dans `transactions.json`.
    */
   async parseFortisCsvFile(
     file: File,
-    existingIds: Set<string>,
+    existing: Set<string> | Transaction[],
   ): Promise<ParsedCsvFileResult> {
     const buffer = await file.arrayBuffer();
     const { text, encoding } = this.decodeBuffer(buffer);
-    return this.parseFortisCsvText(text, file.name, encoding, existingIds);
+    return this.parseFortisCsvText(text, file.name, encoding, existing);
   }
 
   async parseFortisCsvText(
     rawText: string,
     fileName: string,
     detectedEncoding: 'UTF-8' | 'ISO-8859-1 / Windows-1252',
-    existingIds: Set<string>,
+    existing: Set<string> | Transaction[],
   ): Promise<ParsedCsvFileResult> {
     const cleanedText = rawText.replace(/^\uFEFF/, '').trim();
     const warnings: string[] = [];
@@ -147,6 +147,7 @@ export class CsvImportService {
 
       const id = await this.computeDeterministicId(
         {
+          accountIban,
           sequenceNumber,
           date: isoDate,
           amount,
@@ -166,17 +167,40 @@ export class CsvImportService {
         accountIban,
         counterpartyIban,
         counterpartyName,
+        communication: rawCommunication || undefined,
         details,
       });
     }
 
+    const { knownIds, legacySeqWithDetails, legacyContentCounts } =
+      await this.buildExistingLookup(existing);
     const seenInImport = new Set<string>();
+    const consumedLegacyContentCounts = new Map<string, number>();
     const newTransactions: Transaction[] = [];
     let duplicateCount = 0;
 
     for (const tx of parsedTransactions) {
-      if (existingIds.has(tx.id) || seenInImport.has(tx.id)) {
+      const seqDateAmtKey = tx.sequenceNumber
+        ? `${tx.sequenceNumber.replace(/\s+/g, '').toUpperCase()}|${tx.date}|${tx.amount.toFixed(2)}`
+        : null;
+      const contentKey = !tx.sequenceNumber ? this.buildUnnumberedContentKey(tx) : null;
+      const maxLegacyContent = contentKey ? (legacyContentCounts.get(contentKey) ?? 0) : 0;
+      const usedLegacyContent = contentKey
+        ? (consumedLegacyContentCounts.get(contentKey) ?? 0)
+        : 0;
+      const matchesLegacyContent = contentKey !== null && usedLegacyContent < maxLegacyContent;
+
+      const isDuplicate =
+        knownIds.has(tx.id) ||
+        seenInImport.has(tx.id) ||
+        (seqDateAmtKey !== null && legacySeqWithDetails.has(seqDateAmtKey)) ||
+        matchesLegacyContent;
+
+      if (isDuplicate) {
         duplicateCount++;
+        if (matchesLegacyContent && contentKey !== null) {
+          consumedLegacyContentCounts.set(contentKey, usedLegacyContent + 1);
+        }
       } else {
         seenInImport.add(tx.id);
         newTransactions.push(tx);
@@ -193,6 +217,30 @@ export class CsvImportService {
       duplicateCount,
       warnings,
     };
+  }
+
+  /**
+   * Extrait rapidement les IBAN propres uniques (`Numéro de compte`) présents dans un CSV Fortis.
+   */
+  extractAccountIbansFromCsvText(rawText: string): string[] {
+    const cleanedText = rawText.replace(/^\uFEFF/, '').trim();
+    if (!cleanedText) return [];
+    const delimiter = this.detectDelimiter(cleanedText);
+    const parsed = Papa.parse<Record<string, string>>(cleanedText, {
+      header: true,
+      delimiter,
+      skipEmptyLines: 'greedy',
+      transformHeader: (header) => header.trim(),
+    });
+    const mapping = this.resolveColumnMapping(parsed.meta.fields ?? []);
+    if (!mapping.accountIban) return [];
+
+    const ibans = new Set<string>();
+    for (const row of parsed.data) {
+      const iban = normalizeIban(row[mapping.accountIban]);
+      if (iban) ibans.add(iban);
+    }
+    return Array.from(ibans);
   }
 
   /**
@@ -261,11 +309,15 @@ export class CsvImportService {
 
   /**
    * Calcule un ID déterministe SHA-256 :
-   * - Si `sequenceNumber` valide est présent : SHA-256 de `fortis-seq:<sequenceNumber>`
-   * - Sinon : SHA-256 de `date|amount|iban|name|details#<occurrence_journalière>`
+   * - Si `sequenceNumber` valide est présent : SHA-256 de `fortis-seq:<accountIban>:<sequenceNumber>`
+   *   (ou `fortis-seq:<sequenceNumber>` si aucun IBAN de compte n'est présent).
+   *   Inclure `accountIban` évite toute collision entre deux comptes Fortis dont les numéros de
+   *   séquence repartent chacun de `YYYY-00001`.
+   * - Sinon : SHA-256 de `[accountIban|]date|amount|iban|name|details#<occurrence_journalière>`
    */
   async computeDeterministicId(
     fields: {
+      accountIban?: string;
       sequenceNumber?: string;
       date: string;
       amount: number;
@@ -275,23 +327,83 @@ export class CsvImportService {
     },
     dailyOccurrenceMap: Map<string, number>,
   ): Promise<string> {
+    const normalizedAccount = normalizeIban(fields.accountIban);
+
     if (fields.sequenceNumber) {
       const normalizedSeq = fields.sequenceNumber.replace(/\s+/g, '').toUpperCase();
-      return this.sha256Hex(`fortis-seq:${normalizedSeq}`);
+      const seqKey = normalizedAccount
+        ? `fortis-seq:${normalizedAccount}:${normalizedSeq}`
+        : `fortis-seq:${normalizedSeq}`;
+      return this.sha256Hex(seqKey);
     }
 
-    const baseSignature = [
+    const baseParts = [
       fields.date,
       fields.amount.toFixed(2),
       fields.counterpartyIban ?? '',
       fields.counterpartyName.trim().toUpperCase(),
       fields.details.trim().toUpperCase(),
-    ].join('|');
+    ];
+    if (normalizedAccount) {
+      baseParts.unshift(normalizedAccount);
+    }
+    const baseSignature = baseParts.join('|');
 
     const occurrence = (dailyOccurrenceMap.get(baseSignature) ?? 0) + 1;
     dailyOccurrenceMap.set(baseSignature, occurrence);
 
     return this.sha256Hex(`${baseSignature}#${occurrence}`);
+  }
+
+  /**
+   * Construit les clés de déduplication des transactions déjà enregistrées,
+   * y compris la compatibilité ascendante avec les anciens IDs (sans `accountIban`).
+   *
+   * Sécurité : pour une ancienne transaction dont l'ID n'est pas encore au format
+   * `fortis-seq:<accountIban>:<seq>`, on exige la correspondance `(seq, date, amount)`
+   * plutôt que `(accountIban, seq)` seul, afin qu'un `accountIban` corrompu sur une
+   * ancienne transaction d'un autre compte ne puisse jamais bloquer le vrai compte.
+   */
+  private async buildExistingLookup(existing: Set<string> | Transaction[]): Promise<{
+    knownIds: Set<string>;
+    legacySeqWithDetails: Set<string>;
+    legacyContentCounts: Map<string, number>;
+  }> {
+    if (existing instanceof Set) {
+      return {
+        knownIds: existing,
+        legacySeqWithDetails: new Set<string>(),
+        legacyContentCounts: new Map<string, number>(),
+      };
+    }
+
+    const knownIds = new Set<string>();
+    const legacySeqWithDetails = new Set<string>();
+    const legacyContentCounts = new Map<string, number>();
+
+    for (const tx of existing) {
+      knownIds.add(tx.id);
+
+      if (tx.sequenceNumber) {
+        const normalizedSeq = tx.sequenceNumber.replace(/\s+/g, '').toUpperCase();
+        legacySeqWithDetails.add(`${normalizedSeq}|${tx.date}|${tx.amount.toFixed(2)}`);
+      } else {
+        const contentKey = this.buildUnnumberedContentKey(tx);
+        legacyContentCounts.set(contentKey, (legacyContentCounts.get(contentKey) ?? 0) + 1);
+      }
+    }
+
+    return { knownIds, legacySeqWithDetails, legacyContentCounts };
+  }
+
+  private buildUnnumberedContentKey(tx: Pick<Transaction, 'date' | 'amount' | 'counterpartyIban' | 'counterpartyName' | 'details'>): string {
+    return [
+      tx.date,
+      tx.amount.toFixed(2),
+      normalizeIban(tx.counterpartyIban),
+      tx.counterpartyName.replace(/\s+/g, ' ').trim().toUpperCase(),
+      tx.details.replace(/\s+/g, ' ').trim().toUpperCase(),
+    ].join('|');
   }
 
   parseEuropeanAmount(raw: string): number | null {

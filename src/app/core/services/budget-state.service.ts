@@ -5,6 +5,7 @@ import {
   DriveConflictError,
   DriveDataFileType,
   DriveProject,
+  FileTag,
   IgnoredTransferRule,
   KeywordRule,
   ProjectFiles,
@@ -13,6 +14,7 @@ import {
   TransactionsFile,
   UNCATEGORIZED_ID,
   buildCategoryTree,
+  compareTransactionsByDateDesc,
   createDefaultRulesConfig,
   getCategoryEffectiveColor,
   getCategoryFullLabel,
@@ -69,6 +71,24 @@ export class BudgetStateService {
 
   readonly level1Categories = computed(() => this.categoryTree().map((node) => node.parent));
 
+  readonly fileTags = computed<FileTag[]>(() => this._rules().fileTags ?? []);
+
+  readonly importedFileTags = computed<Record<string, string>>(
+    () => this._rules().importedFileTags ?? {},
+  );
+
+  readonly accountFileTags = computed<Record<string, string>>(
+    () => this._rules().accountFileTags ?? {},
+  );
+
+  readonly fileTagMap = computed(() => {
+    const map = new Map<string, FileTag>();
+    for (const tag of this.fileTags()) {
+      map.set(tag.id, tag);
+    }
+    return map;
+  });
+
   readonly activeTransactions = computed(() =>
     this._transactions().filter((tx) => !tx.ignoredTransfer),
   );
@@ -78,6 +98,47 @@ export class BudgetStateService {
   );
 
   readonly ignoredCount = computed(() => this.ignoredTransactions().length);
+
+  /** Nombre de transactions existantes auxquelles il manque `accountIban` ou `sourceFileId` */
+  readonly legacyMetadataMissingCount = computed(
+    () => this._transactions().filter((tx) => !tx.accountIban || !tx.sourceFileId).length,
+  );
+
+  /**
+   * Détecte les doublons corrompus (ex. même opération présente deux fois avec des `accountIban`
+   * ou IDs différents suite à un ancien import sans IBAN de compte).
+   */
+  readonly suspectedDuplicateCount = computed(() => {
+    const seenSeq = new Set<string>();
+    const seenUnnumbered = new Map<string, Set<string>>();
+    let duplicates = 0;
+
+    for (const tx of this._transactions()) {
+      const seqKey = this.buildLegacySeqKey(tx);
+      if (seqKey) {
+        if (seenSeq.has(seqKey)) {
+          duplicates++;
+        } else {
+          seenSeq.add(seqKey);
+        }
+      } else {
+        const contentKey = this.buildContentMatchKey(tx);
+        const ibanKey = normalizeIban(tx.accountIban) || '__none__';
+        const ibans = seenUnnumbered.get(contentKey);
+        if (ibans) {
+          // Même opération exacte présente à la fois sans IBAN et avec IBAN -> doublon legacy
+          if (ibans.has('__none__') !== (ibanKey === '__none__')) {
+            duplicates++;
+          }
+          ibans.add(ibanKey);
+        } else {
+          seenUnnumbered.set(contentKey, new Set([ibanKey]));
+        }
+      }
+    }
+
+    return duplicates;
+  });
 
   /** Liste des comptes (IBAN propres + IBAN contreparties) détectés dans les transactions */
   readonly detectedIbans = computed(() => {
@@ -127,6 +188,33 @@ export class BudgetStateService {
     return getCategoryEffectiveColor(categoryId, this.categoryMap(), fallback);
   }
 
+  /**
+   * Retourne le tag de fichier (nom + couleur) associé à une transaction :
+   * 1. via `tx.sourceFileId` -> `importedFileTags`
+   * 2. repli via `tx.accountIban` -> `accountFileTags` (pour les transactions déjà importées)
+   */
+  getTransactionFileTag(tx: Transaction): FileTag | null {
+    const tagMap = this.fileTagMap();
+    if (tagMap.size === 0) return null;
+
+    if (tx.sourceFileId) {
+      const tagId = this.importedFileTags()[tx.sourceFileId];
+      if (tagId && tagMap.has(tagId)) {
+        return tagMap.get(tagId) ?? null;
+      }
+    }
+
+    const normAccount = normalizeIban(tx.accountIban);
+    if (normAccount) {
+      const tagId = this.accountFileTags()[normAccount];
+      if (tagId && tagMap.has(tagId)) {
+        return tagMap.get(tagId) ?? null;
+      }
+    }
+
+    return null;
+  }
+
   async loadProjects(): Promise<DriveProject[]> {
     this._isLoadingProjects.set(true);
     this._syncError.set(null);
@@ -170,7 +258,7 @@ export class BudgetStateService {
     try {
       const loaded = await this.drive.openProject(project);
       const categorized = this.engine.categorizeAll(loaded.transactions, loaded.rules);
-      categorized.sort((a, b) => b.date.localeCompare(a.date));
+      categorized.sort(compareTransactionsByDateDesc);
 
       this._projectFiles.set(loaded.files);
       this._rules.set(loaded.rules);
@@ -238,7 +326,7 @@ export class BudgetStateService {
     this._isSaving.set(true);
     try {
       const recategorized = this.engine.categorizeAll(this._transactions(), newRules);
-      recategorized.sort((a, b) => b.date.localeCompare(a.date));
+      recategorized.sort(compareTransactionsByDateDesc);
 
       const newRulesModTime = await this.drive.saveJsonFile(
         files.rulesFileId,
@@ -307,6 +395,7 @@ export class BudgetStateService {
     if (!pattern || !params.categoryId) return false;
 
     const updated: RulesConfig = {
+      ...current,
       categories: [...current.categories],
       ibanRules: { ...current.ibanRules },
       keywordRules: [...current.keywordRules],
@@ -395,7 +484,7 @@ export class BudgetStateService {
         merchantName: merchantName !== undefined ? merchantName.trim() || undefined : tx.merchantName,
         manualOverride: true,
       };
-    });
+    }).sort(compareTransactionsByDateDesc);
 
     this._isSaving.set(true);
     try {
@@ -437,38 +526,220 @@ export class BudgetStateService {
   }
 
   /**
+   * Met à jour les tags des fichiers CSV importés dans `regles.json` (sans réécrire `transactions.json`).
+   */
+  async updateFileTags(
+    fileTags: FileTag[],
+    importedFileTags: Record<string, string>,
+    accountFileTags?: Record<string, string>,
+    successMessage?: string,
+    forceOverwrite = false,
+  ): Promise<boolean> {
+    const files = this._projectFiles();
+    if (!files) return false;
+
+    const currentRules = this._rules();
+    const updatedRules: RulesConfig = {
+      ...currentRules,
+      fileTags,
+      importedFileTags,
+      accountFileTags: accountFileTags ?? { ...(currentRules.accountFileTags ?? {}) },
+    };
+
+    this._isSaving.set(true);
+    try {
+      const newRulesModTime = await this.drive.saveJsonFile(
+        files.rulesFileId,
+        updatedRules,
+        files.rulesModifiedTime,
+        'rules',
+        forceOverwrite,
+      );
+
+      this._rules.set(updatedRules);
+      this._projectFiles.set({ ...files, rulesModifiedTime: newRulesModTime });
+      if (successMessage) {
+        this.toast.success('Tags enregistrés', successMessage);
+      }
+      return true;
+    } catch (err) {
+      if (err instanceof DriveConflictError) {
+        this._conflict.set({
+          fileType: err.fileType,
+          localModifiedTime: err.localModifiedTime,
+          remoteModifiedTime: err.remoteModifiedTime,
+          forceAction: async () => {
+            await this.updateFileTags(
+              fileTags,
+              importedFileTags,
+              accountFileTags,
+              successMessage,
+              true,
+            );
+          },
+        });
+        return false;
+      }
+      this.toast.error('Erreur de sauvegarde', this.extractError(err, 'Échec de sauvegarde Drive.'));
+      return false;
+    } finally {
+      this._isSaving.set(false);
+    }
+  }
+
+  /**
    * Importe de nouvelles transactions dédupliquées, archive les CSV bruts dans `exports_bruts/`
-   * et sauvegarde `transactions.json`.
+   * (sauf si `archiveFileId` est déjà fourni lors d'un ré-import) et sauvegarde `transactions.json`.
    */
   async commitImportedTransactions(
     newTransactions: Transaction[],
-    rawFiles: { fileName: string; rawText: string }[],
+    rawFiles: {
+      fileName: string;
+      rawText: string;
+      tagId?: string;
+      archiveFileId?: string;
+      accountIbans?: string[];
+      transactionIds?: string[];
+    }[],
     duplicateCount: number,
     forceOverwrite = false,
     allParsedTransactions?: Transaction[],
-  ): Promise<{ imported: number; duplicates: number } | null> {
+  ): Promise<{ imported: number; duplicates: number; enriched: number } | null> {
     const files = this._projectFiles();
     if (!files) return null;
 
     this._isSaving.set(true);
     try {
       const rules = this._rules();
-      const categorizedNew = this.engine.categorizeAll(newTransactions, rules);
 
-      // Enrichit `accountIban` sur les transactions déjà importées si un CSV est réimporté
+      // Archive les CSV bruts dans exports_bruts/ (sauf ré-import d'une archive existante)
+      // et récupère l'ID Drive de chaque fichier pour le lier aux transactions.
+      const updatedImportedFileTags: Record<string, string> = {
+        ...(rules.importedFileTags ?? {}),
+      };
+      const updatedAccountFileTags: Record<string, string> = {
+        ...(rules.accountFileTags ?? {}),
+      };
+      const sourceFileByTxId = new Map<string, string>();
+      const sourceFileByLegacySeq = new Map<string, string>();
+      const sourceFileByContent = new Map<string, string>();
       const accountById = new Map<string, string>();
+      const accountByLegacySeq = new Map<string, string>();
+      const accountByContent = new Map<string, string>();
+      let hasNewFileTags = false;
+
+      const parsedTxById = new Map<string, Transaction>();
       if (allParsedTransactions) {
         for (const parsedTx of allParsedTransactions) {
+          parsedTxById.set(parsedTx.id, parsedTx);
           if (parsedTx.accountIban) {
             accountById.set(parsedTx.id, parsedTx.accountIban);
+            const seqKey = this.buildLegacySeqKey(parsedTx);
+            if (seqKey) accountByLegacySeq.set(seqKey, parsedTx.accountIban);
+            accountByContent.set(this.buildContentMatchKey(parsedTx), parsedTx.accountIban);
           }
         }
       }
 
+      const setPreferredSourceFile = (
+        map: Map<string, string>,
+        key: string,
+        fileId: string,
+        hasTag: boolean,
+      ) => {
+        const existingId = map.get(key);
+        if (!existingId) {
+          map.set(key, fileId);
+          return;
+        }
+        // Ne jamais écraser un fichier tagué par un fichier non tagué
+        const existingHasTag = Boolean(updatedImportedFileTags[existingId]);
+        if (hasTag && !existingHasTag) {
+          map.set(key, fileId);
+        }
+      };
+
+      for (const f of rawFiles) {
+        let driveFileId = f.archiveFileId;
+        if (!driveFileId) {
+          const uploaded = await this.drive.uploadRawCsv(
+            files.rawExportsFolderId,
+            f.fileName,
+            f.rawText,
+          );
+          driveFileId = uploaded.id;
+        }
+        if (driveFileId && f.tagId) {
+          updatedImportedFileTags[driveFileId] = f.tagId;
+          if (f.accountIbans) {
+            for (const iban of f.accountIbans) {
+              const norm = normalizeIban(iban);
+              if (norm) updatedAccountFileTags[norm] = f.tagId;
+            }
+          }
+          hasNewFileTags = true;
+        }
+        if (driveFileId && f.transactionIds) {
+          const fileHasTag = Boolean(f.tagId || updatedImportedFileTags[driveFileId]);
+          for (const txId of f.transactionIds) {
+            setPreferredSourceFile(sourceFileByTxId, txId, driveFileId, fileHasTag);
+            const parsedTx = parsedTxById.get(txId);
+            if (parsedTx) {
+              const seqKey = this.buildLegacySeqKey(parsedTx);
+              if (seqKey) {
+                setPreferredSourceFile(sourceFileByLegacySeq, seqKey, driveFileId, fileHasTag);
+              }
+              setPreferredSourceFile(
+                sourceFileByContent,
+                this.buildContentMatchKey(parsedTx),
+                driveFileId,
+                fileHasTag,
+              );
+            }
+          }
+        }
+      }
+
+      const taggedNewTransactions = newTransactions.map((tx) => {
+        const sourceFileId = sourceFileByTxId.get(tx.id) ?? tx.sourceFileId;
+        return sourceFileId ? { ...tx, sourceFileId } : tx;
+      });
+      const categorizedNew = this.engine.categorizeAll(taggedNewTransactions, rules);
+
+      let enrichedCount = 0;
       const existingUpdated = this._transactions().map((tx) => {
-        if (!tx.accountIban && accountById.has(tx.id)) {
+        const seqKey = this.buildLegacySeqKey(tx);
+        const contentKey = this.buildContentMatchKey(tx);
+
+        const candidateSourceFileId =
+          sourceFileByTxId.get(tx.id) ??
+          (seqKey ? sourceFileByLegacySeq.get(seqKey) : undefined) ??
+          sourceFileByContent.get(contentKey);
+
+        const currentHasTag = Boolean(tx.sourceFileId && updatedImportedFileTags[tx.sourceFileId]);
+        const candidateHasTag = Boolean(
+          candidateSourceFileId && updatedImportedFileTags[candidateSourceFileId],
+        );
+        const matchedSourceFileId =
+          (!tx.sourceFileId && candidateSourceFileId) ||
+          (!currentHasTag && candidateHasTag && candidateSourceFileId !== tx.sourceFileId)
+            ? candidateSourceFileId
+            : undefined;
+
+        const matchedAccount = !tx.accountIban
+          ? (accountById.get(tx.id) ??
+            (seqKey ? accountByLegacySeq.get(seqKey) : undefined) ??
+            accountByContent.get(contentKey))
+          : undefined;
+
+        if (matchedAccount || matchedSourceFileId) {
+          enrichedCount++;
           return this.engine.categorizeTransaction(
-            { ...tx, accountIban: accountById.get(tx.id) },
+            {
+              ...tx,
+              accountIban: matchedAccount ?? tx.accountIban,
+              sourceFileId: matchedSourceFileId ?? tx.sourceFileId,
+            },
             rules,
           );
         }
@@ -478,38 +749,59 @@ export class BudgetStateService {
       const existingIds = new Set(existingUpdated.map((t) => t.id));
       const uniqueToAdd = categorizedNew.filter((t) => !existingIds.has(t.id));
 
-      const merged = [...uniqueToAdd, ...existingUpdated].sort((a, b) =>
-        b.date.localeCompare(a.date),
-      );
+      const merged = [...uniqueToAdd, ...existingUpdated].sort(compareTransactionsByDateDesc);
 
-      const txPayload: TransactionsFile = {
-        version: 1,
-        updatedAt: new Date().toISOString(),
-        transactions: merged,
-      };
+      let newTxModTime = files.transactionsModifiedTime;
+      if (uniqueToAdd.length > 0 || enrichedCount > 0) {
+        const txPayload: TransactionsFile = {
+          version: 1,
+          updatedAt: new Date().toISOString(),
+          transactions: merged,
+        };
 
-      const newTxModTime = await this.drive.saveJsonFile(
-        files.transactionsFileId,
-        txPayload,
-        files.transactionsModifiedTime,
-        'transactions',
-        forceOverwrite,
-      );
+        newTxModTime = await this.drive.saveJsonFile(
+          files.transactionsFileId,
+          txPayload,
+          files.transactionsModifiedTime,
+          'transactions',
+          forceOverwrite,
+        );
+      }
 
-      // Archive les CSV bruts dans exports_bruts/
-      for (const f of rawFiles) {
-        await this.drive.uploadRawCsv(files.rawExportsFolderId, f.fileName, f.rawText);
+      let latestRulesModTime = files.rulesModifiedTime;
+      if (hasNewFileTags) {
+        const updatedRules: RulesConfig = {
+          ...rules,
+          importedFileTags: updatedImportedFileTags,
+          accountFileTags: updatedAccountFileTags,
+        };
+        latestRulesModTime = await this.drive.saveJsonFile(
+          files.rulesFileId,
+          updatedRules,
+          files.rulesModifiedTime,
+          'rules',
+          forceOverwrite,
+        );
+        this._rules.set(updatedRules);
       }
 
       this._transactions.set(merged);
-      this._projectFiles.set({ ...files, transactionsModifiedTime: newTxModTime });
+      this._projectFiles.set({
+        ...files,
+        transactionsModifiedTime: newTxModTime,
+        rulesModifiedTime: latestRulesModTime,
+      });
 
-      this.toast.success(
-        'Import terminé',
-        `${uniqueToAdd.length} nouvelle(s) transaction(s) importée(s), ${duplicateCount} doublon(s) ignoré(s).`,
-      );
+      const summaryParts = [
+        `${uniqueToAdd.length} nouvelle(s) transaction(s) importée(s)`,
+        `${duplicateCount} doublon(s) ignoré(s)`,
+      ];
+      if (enrichedCount > 0) {
+        summaryParts.push(`${enrichedCount} transaction(s) enrichie(s)`);
+      }
+      this.toast.success('Import terminé', `${summaryParts.join(', ')}.`);
 
-      return { imported: uniqueToAdd.length, duplicates: duplicateCount };
+      return { imported: uniqueToAdd.length, duplicates: duplicateCount, enriched: enrichedCount };
     } catch (err) {
       if (err instanceof DriveConflictError) {
         this._conflict.set({
@@ -538,6 +830,190 @@ export class BudgetStateService {
     }
   }
 
+  /**
+   * Reconstruit et répare proprement `transactions.json` à partir des archives CSV de `exports_bruts/` :
+   * - Supprime les doublons corrompus (ex. anciens imports ayant attribué le mauvais `accountIban`),
+   * - Importe les transactions manquantes (ex. comptes dont les séquences entraient en collision),
+   * - Préserve tous les overrides manuels (`manualOverride`) et les transactions hors archives,
+   * - Reconstruit `accountFileTags` à partir des archives taguées et recatégorise le tout.
+   */
+  async rebuildTransactionsFromArchives(
+    archives: {
+      archiveFileId: string;
+      fileName: string;
+      tagId?: string;
+      transactions: Transaction[];
+    }[],
+    forceOverwrite = false,
+  ): Promise<{ total: number; added: number; removedDuplicates: number } | null> {
+    const files = this._projectFiles();
+    if (!files) return null;
+
+    this._isSaving.set(true);
+    try {
+      const rules = this._rules();
+      const importedFileTags: Record<string, string> = { ...(rules.importedFileTags ?? {}) };
+      const rebuiltAccountFileTags: Record<string, string> = {};
+
+      // 1. Fusionne les transactions canoniques de toutes les archives (ID = compte + séquence/hash)
+      const canonicalById = new Map<string, Transaction>();
+      const canonicalSeqKeys = new Set<string>();
+      const canonicalContentKeys = new Set<string>();
+
+      for (const arch of archives) {
+        const archTagId = arch.tagId ?? importedFileTags[arch.archiveFileId];
+        if (archTagId) {
+          importedFileTags[arch.archiveFileId] = archTagId;
+        }
+        const archHasTag = Boolean(archTagId);
+
+        for (const tx of arch.transactions) {
+          if (archTagId && tx.accountIban) {
+            const normAcc = normalizeIban(tx.accountIban);
+            if (normAcc) rebuiltAccountFileTags[normAcc] = archTagId;
+          }
+
+          const existing = canonicalById.get(tx.id);
+          if (!existing) {
+            canonicalById.set(tx.id, { ...tx, sourceFileId: arch.archiveFileId });
+          } else {
+            const existingHasTag = Boolean(
+              existing.sourceFileId && importedFileTags[existing.sourceFileId],
+            );
+            if (archHasTag && !existingHasTag) {
+              canonicalById.set(tx.id, { ...existing, sourceFileId: arch.archiveFileId });
+            }
+          }
+
+          const seqKey = this.buildLegacySeqKey(tx);
+          if (seqKey) canonicalSeqKeys.add(seqKey);
+          canonicalContentKeys.add(this.buildContentMatchKey(tx));
+        }
+      }
+
+      // 2. Sauvegarde tous les overrides manuels de l'existant pour ne rien perdre
+      const overrideById = new Map<string, { categoryId: string; merchantName?: string }>();
+      const overrideBySeq = new Map<string, { categoryId: string; merchantName?: string }>();
+      const overrideByContent = new Map<string, { categoryId: string; merchantName?: string }>();
+      const existingList = this._transactions();
+
+      for (const tx of existingList) {
+        if (tx.manualOverride && tx.categoryId) {
+          const payload = { categoryId: tx.categoryId, merchantName: tx.merchantName };
+          overrideById.set(tx.id, payload);
+          const seqKey = this.buildLegacySeqKey(tx);
+          if (seqKey) overrideBySeq.set(seqKey, payload);
+          overrideByContent.set(this.buildContentMatchKey(tx), payload);
+        }
+      }
+
+      // 3. Applique les overrides manuels sur les transactions canoniques
+      const canonicalList: Transaction[] = Array.from(canonicalById.values()).map((tx) => {
+        const seqKey = this.buildLegacySeqKey(tx);
+        const override =
+          overrideById.get(tx.id) ??
+          (seqKey ? overrideBySeq.get(seqKey) : undefined) ??
+          overrideByContent.get(this.buildContentMatchKey(tx));
+        if (override) {
+          return {
+            ...tx,
+            categoryId: override.categoryId,
+            merchantName: override.merchantName ?? tx.merchantName,
+            manualOverride: true,
+          };
+        }
+        return tx;
+      });
+
+      // 4. Conserve les éventuelles transactions existantes qui ne proviennent d'aucune archive
+      // (tout en éliminant les doublons / entrées corrompues qui correspondent à une archive)
+      const preservedOrphans: Transaction[] = [];
+      let matchedExistingCount = 0;
+      for (const tx of existingList) {
+        const seqKey = this.buildLegacySeqKey(tx);
+        const contentKey = this.buildContentMatchKey(tx);
+        const coveredByArchive =
+          canonicalById.has(tx.id) ||
+          (seqKey !== null && canonicalSeqKeys.has(seqKey)) ||
+          canonicalContentKeys.has(contentKey);
+
+        if (coveredByArchive) {
+          matchedExistingCount++;
+        } else {
+          preservedOrphans.push(tx);
+        }
+      }
+
+      const updatedRules: RulesConfig = {
+        ...rules,
+        importedFileTags,
+        accountFileTags: rebuiltAccountFileTags,
+      };
+
+      const finalList = this.engine
+        .categorizeAll([...canonicalList, ...preservedOrphans], updatedRules)
+        .sort(compareTransactionsByDateDesc);
+
+      const txPayload: TransactionsFile = {
+        version: 1,
+        updatedAt: new Date().toISOString(),
+        transactions: finalList,
+      };
+
+      const newTxModTime = await this.drive.saveJsonFile(
+        files.transactionsFileId,
+        txPayload,
+        files.transactionsModifiedTime,
+        'transactions',
+        forceOverwrite,
+      );
+
+      const newRulesModTime = await this.drive.saveJsonFile(
+        files.rulesFileId,
+        updatedRules,
+        files.rulesModifiedTime,
+        'rules',
+        forceOverwrite,
+      );
+
+      this._rules.set(updatedRules);
+      this._transactions.set(finalList);
+      this._projectFiles.set({
+        ...files,
+        transactionsModifiedTime: newTxModTime,
+        rulesModifiedTime: newRulesModTime,
+      });
+
+      const removedDuplicates = Math.max(0, matchedExistingCount - canonicalList.length);
+      const added = Math.max(0, canonicalList.length - matchedExistingCount + removedDuplicates);
+      this.toast.success(
+        'Archives réparées & synchronisées',
+        `${finalList.length} transaction(s) propres au total (${removedDuplicates} doublon(s) corrompu(s) nettoyé(s)).`,
+      );
+
+      return { total: finalList.length, added, removedDuplicates };
+    } catch (err) {
+      if (err instanceof DriveConflictError) {
+        this._conflict.set({
+          fileType: err.fileType,
+          localModifiedTime: err.localModifiedTime,
+          remoteModifiedTime: err.remoteModifiedTime,
+          forceAction: async () => {
+            await this.rebuildTransactionsFromArchives(archives, true);
+          },
+        });
+        return null;
+      }
+      this.toast.error(
+        'Échec de la réparation',
+        this.extractError(err, 'Impossible de reconstruire les transactions depuis les archives.'),
+      );
+      return null;
+    } finally {
+      this._isSaving.set(false);
+    }
+  }
+
   async resolveConflictReload(): Promise<void> {
     this._conflict.set(null);
     await this.reloadCurrentProject();
@@ -559,6 +1035,21 @@ export class BudgetStateService {
       return `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
     }
     return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  private buildLegacySeqKey(tx: Transaction): string | null {
+    if (!tx.sequenceNumber) return null;
+    return `${tx.sequenceNumber.replace(/\s+/g, '').toUpperCase()}|${tx.date}|${tx.amount.toFixed(2)}`;
+  }
+
+  private buildContentMatchKey(tx: Transaction): string {
+    return [
+      tx.date,
+      tx.amount.toFixed(2),
+      normalizeIban(tx.counterpartyIban),
+      tx.counterpartyName.replace(/\s+/g, ' ').trim().toUpperCase(),
+      tx.details.replace(/\s+/g, ' ').trim().toUpperCase(),
+    ].join('|');
   }
 
   private saveLastProjectId(id: string): void {

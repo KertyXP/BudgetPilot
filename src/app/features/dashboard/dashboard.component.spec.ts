@@ -1,0 +1,187 @@
+import { computed, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { BudgetStateService } from '../../core/services/budget-state.service';
+import { ThemeService } from '../../core/services/theme.service';
+import {
+  Category,
+  RulesConfig,
+  Transaction,
+  createDefaultRulesConfig,
+  getCategoryEffectiveColor,
+  getCategoryFullLabel,
+} from '../../models';
+import { DashboardComponent, computeRollingYearWindow } from './dashboard.component';
+
+describe('DashboardComponent - moyenne mensuelle sur la dernière année', () => {
+  it('calcule une fenêtre glissante exacte de 12 mois avec diviseur = 12 quand l’historique dépasse 1 an', () => {
+    const win = computeRollingYearWindow(['2024-06-01', '2025-11-25', '2025-11-26', '2026-11-25']);
+    expect(win).toEqual({
+      from: '2025-11-26',
+      to: '2026-11-25',
+      monthsDivisor: 12,
+    });
+  });
+
+  it('gère les fins de mois et années bissextiles pour la fenêtre glissante', () => {
+    expect(computeRollingYearWindow(['2025-01-01', '2026-12-31'])).toEqual({
+      from: '2026-01-01',
+      to: '2026-12-31',
+      monthsDivisor: 12,
+    });
+
+    expect(computeRollingYearWindow(['2023-01-01', '2024-02-29'])).toEqual({
+      from: '2023-03-01',
+      to: '2024-02-29',
+      monthsDivisor: 12,
+    });
+  });
+
+  it('adapte le diviseur au nombre de mois couverts lorsque l’historique est inférieur à 1 an', () => {
+    const win = computeRollingYearWindow(['2026-06-10', '2026-09-15', '2026-11-25']);
+    expect(win).toEqual({
+      from: '2025-11-26',
+      to: '2026-11-25',
+      monthsDivisor: 6,
+    });
+  });
+
+  it('divise KPIs, tranches de catégories, sous-catégories et top commerçants par 12 sans altérer les pourcentages', () => {
+    const rules = signal<RulesConfig>(createDefaultRulesConfig());
+    const activeTransactions = signal<Transaction[]>([
+      // Hors fenêtre (> 1 an avant 2026-11-25) -> doit être exclu
+      {
+        id: 'old_tx',
+        date: '2025-11-25',
+        amount: -9999,
+        currency: 'EUR',
+        counterpartyName: 'ANCIEN',
+        details: 'Trop ancien',
+        categoryId: 'alimentation-courses',
+      },
+      // Dans la fenêtre [2025-11-26 .. 2026-11-25]
+      {
+        id: 'tx_income',
+        date: '2026-01-15',
+        amount: 36000,
+        currency: 'EUR',
+        counterpartyName: 'EMPLOYEUR',
+        details: 'Salaires cumulés',
+        categoryId: 'revenus-salaire',
+      },
+      {
+        id: 'tx_courses',
+        date: '2026-05-10',
+        amount: -6000,
+        currency: 'EUR',
+        counterpartyName: 'DELHAIZE',
+        merchantName: 'Delhaize',
+        details: 'Courses',
+        categoryId: 'alimentation-courses',
+      },
+      {
+        id: 'tx_resto',
+        date: '2026-08-20',
+        amount: -1200,
+        currency: 'EUR',
+        counterpartyName: 'RESTO',
+        merchantName: 'Le Bistro',
+        details: 'Restaurant',
+        categoryId: 'alimentation-restaurants',
+      },
+      {
+        id: 'tx_loyer',
+        date: '2026-11-25',
+        amount: -12000,
+        currency: 'EUR',
+        counterpartyName: 'BAILLEUR',
+        merchantName: 'Bailleur',
+        details: 'Loyer',
+        categoryId: 'frais-fixes-credit-habitation',
+      },
+    ]);
+
+    const categoryMap = computed(() => {
+      const map = new Map<string, Category>();
+      for (const c of rules().categories) {
+        map.set(c.id, c);
+      }
+      return map;
+    });
+
+    const mockState = {
+      transactions: activeTransactions.asReadonly(),
+      activeTransactions: activeTransactions.asReadonly(),
+      ignoredCount: signal(0).asReadonly(),
+      rules: rules.asReadonly(),
+      categoryMap,
+      getTransactionFileTag: () => null,
+      getCategoryFullLabel: (id?: string, fallback = 'Non catégorisé') =>
+        getCategoryFullLabel(id, categoryMap(), fallback),
+      getCategoryColor: (id?: string, fallback = '#94a3b8') =>
+        getCategoryEffectiveColor(id, categoryMap(), fallback),
+    };
+
+    const mockTheme = {
+      isDark: signal(false).asReadonly(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: BudgetStateService, useValue: mockState },
+        { provide: ThemeService, useValue: mockTheme },
+      ],
+    });
+
+    const component = TestBed.runInInjectionContext(() => new DashboardComponent());
+    component.periodMode.set('last12m_avg');
+
+    expect(component.isMonthlyAverageMode()).toBe(true);
+    expect(component.amountDivisor()).toBe(12);
+    // La transaction du 2025-11-25 est exclue de la fenêtre [2025-11-26 .. 2026-11-25]
+    // et les transactions restantes sont triées par date décroissante
+    expect(component.periodTransactions().map((t) => t.id)).toEqual([
+      'tx_loyer',
+      'tx_resto',
+      'tx_courses',
+      'tx_income',
+    ]);
+
+    // KPIs mensuels moyens (36000 / 12 = 3000 ; 19200 / 12 = 1600 ; net = 1400)
+    const kpis = component.kpis();
+    expect(kpis.income).toBeCloseTo(3000, 2);
+    expect(kpis.expenses).toBeCloseTo(1600, 2);
+    expect(kpis.net).toBeCloseTo(1400, 2);
+    expect(kpis.totalIncome).toBe(36000);
+    expect(kpis.totalExpenses).toBe(19200);
+    expect(kpis.totalNet).toBe(16800);
+    expect(kpis.savingsRate).toBeCloseTo(((36000 - 19200) / 36000) * 100, 4);
+
+    // Tranches Donut niveau 1 : Frais fixes = 12000/12 = 1000, Alimentation = 7200/12 = 600
+    const slices = component.expenseSlices();
+    expect(slices.map((s) => ({ id: s.categoryId, total: s.total }))).toEqual([
+      { id: 'frais-fixes', total: 1000 },
+      { id: 'alimentation-boissons', total: 600 },
+    ]);
+    expect(slices[0].sharePct).toBeCloseTo((12000 / 19200) * 100, 4);
+
+    // Sous-catégories d'Alimentation : Courses = 6000/12 = 500, Restaurants = 1200/12 = 100
+    component.selectedCategoryId.set('alimentation-boissons');
+    const subs = component.activeSubcategoryBreakdown();
+    expect(subs.map((s) => ({ id: s.categoryId, total: s.total }))).toEqual([
+      { id: 'alimentation-courses', total: 500 },
+      { id: 'alimentation-restaurants', total: 100 },
+    ]);
+
+    // Même lorsqu'on filtre une catégorie ponctuelle, le diviseur reste 12
+    expect(component.kpis().expenses).toBeCloseTo(600, 2);
+
+    // Top commerçants filtrés sur Alimentation : Delhaize = 500 €/mois, Le Bistro = 100 €/mois
+    const merchants = component.topMerchants();
+    expect(merchants.map((m) => ({ name: m.name, total: m.total }))).toEqual([
+      { name: 'Delhaize', total: 500 },
+      { name: 'Le Bistro', total: 100 },
+    ]);
+  });
+});

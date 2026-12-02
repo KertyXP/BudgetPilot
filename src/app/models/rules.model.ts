@@ -35,11 +35,23 @@ export interface IgnoredTransferRule {
   enabled?: boolean;
 }
 
+export interface FileTag {
+  id: string;
+  name: string;
+  color: string;
+}
+
 export interface RulesConfig {
   categories: Category[];
   ibanRules: Record<string, IbanRuleTarget>;
   keywordRules: KeywordRule[];
   ignoredTransferRules: IgnoredTransferRule[];
+  /** Tags personnalisés (nom + couleur) pour catégoriser les fichiers CSV importés */
+  fileTags?: FileTag[];
+  /** Association Drive fileId -> FileTag.id pour les archives dans exports_bruts/ */
+  importedFileTags?: Record<string, string>;
+  /** Association IBAN propre normalisé -> FileTag.id (permet d'afficher le tag sur les transactions déjà importées) */
+  accountFileTags?: Record<string, string>;
 }
 
 export const UNCATEGORIZED_ID = 'uncategorized';
@@ -214,5 +226,8 @@ export function createDefaultRulesConfig(): RulesConfig {
     ibanRules: {},
     keywordRules: [],
     ignoredTransferRules: [],
+    fileTags: [],
+    importedFileTags: {},
+    accountFileTags: {},
   };
 }
