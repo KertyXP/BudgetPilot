@@ -468,4 +468,73 @@ describe('CategorizationEngineService', () => {
     expect(domPreview.communication).toBe('1054626875109/PAYPAL');
     expect(domPreview.channel).toBe('Domiciliation');
   });
+
+  it('génère un lot dédupliqué de propositions de règles IBAN et mots-clés depuis des transactions sélectionnées', () => {
+    const selected: Transaction[] = [
+      {
+        id: 'p1',
+        date: '2026-10-01',
+        amount: -24.5,
+        currency: 'EUR',
+        counterpartyIban: 'BE11 1111 1111 1111',
+        counterpartyName: 'PHARMACIE DU CENTRE SRL',
+        details: 'Virement pharmacie',
+      },
+      {
+        id: 'p2',
+        date: '2026-10-05',
+        amount: -18.0,
+        currency: 'EUR',
+        counterpartyIban: 'BE11111111111111',
+        counterpartyName: 'PHARMACIE DU CENTRE SRL',
+        details: 'Virement pharmacie 2',
+      },
+      {
+        id: 'p3',
+        date: '2026-10-10',
+        amount: -42.0,
+        currency: 'EUR',
+        counterpartyIban: 'BE22 2222 2222 2222',
+        counterpartyName: 'PHARMACIE DE LA GARE',
+        details: 'Virement pharmacie gare',
+      },
+      {
+        id: 'p4',
+        date: '2026-10-12',
+        amount: -15.3,
+        currency: 'EUR',
+        counterpartyName: 'PHARMACIE NAMUR 5000 NAMUR',
+        details: 'Paiement carte',
+      },
+      {
+        id: 'p5',
+        date: '2026-10-15',
+        amount: -950,
+        currency: 'EUR',
+        counterpartyIban: 'BE68 5390 0754 7034',
+        counterpartyName: 'DUPONT IMMO',
+        details: 'Déjà couvert par une règle IBAN',
+      },
+    ];
+
+    const drafts = service.buildRuleDraftsFromTransactions(selected, rules);
+
+    expect(drafts.length).toBe(4);
+    const ibanDrafts = drafts.filter((d) => d.ruleType === 'iban');
+    const kwDrafts = drafts.filter((d) => d.ruleType === 'keyword');
+    expect(ibanDrafts.length).toBe(3);
+    expect(kwDrafts.length).toBe(1);
+
+    const centre = ibanDrafts.find((d) => d.iban === 'BE11111111111111');
+    expect(centre?.selectedTxCount).toBe(2);
+    expect(centre?.merchant).toBe('Pharmacie Du Centre');
+    expect(centre?.alreadyExists).toBe(false);
+
+    const existing = ibanDrafts.find((d) => d.iban === 'BE68539007547034');
+    expect(existing?.alreadyExists).toBe(true);
+    expect(existing?.merchant).toBe('Propriétaire Loyer');
+
+    expect(kwDrafts[0].pattern).toBe('PHARMACIE NAMUR');
+    expect(kwDrafts[0].selectedTxCount).toBe(1);
+  });
 });

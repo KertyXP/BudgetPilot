@@ -20,7 +20,12 @@ import {
   getCategoryFullLabel,
 } from '../../models';
 import { GoogleDriveService } from '../drive/google-drive.service';
-import { CategorizationEngineService, normalizeIban } from './categorization-engine.service';
+import {
+  BatchRuleEntry,
+  CategorizationEngineService,
+  normalizeIban,
+  normalizeSearchText,
+} from './categorization-engine.service';
 import { ToastService } from './toast.service';
 
 const LAST_PROJECT_STORAGE_KEY = 'budgetpilot_last_project_id';
@@ -319,13 +324,24 @@ export class BudgetStateService {
     newRules: RulesConfig,
     successMessage = 'Règles enregistrées sur Google Drive.',
     forceOverwrite = false,
+    clearManualOverrideIds?: string[],
   ): Promise<boolean> {
     const files = this._projectFiles();
     if (!files) return false;
 
     this._isSaving.set(true);
     try {
-      const recategorized = this.engine.categorizeAll(this._transactions(), newRules);
+      const clearSet =
+        clearManualOverrideIds && clearManualOverrideIds.length > 0
+          ? new Set(clearManualOverrideIds)
+          : null;
+      const sourceTransactions = clearSet
+        ? this._transactions().map((tx) =>
+            clearSet.has(tx.id) ? { ...tx, manualOverride: false, categoryId: undefined } : tx,
+          )
+        : this._transactions();
+
+      const recategorized = this.engine.categorizeAll(sourceTransactions, newRules);
       recategorized.sort(compareTransactionsByDateDesc);
 
       const newRulesModTime = await this.drive.saveJsonFile(
@@ -367,7 +383,12 @@ export class BudgetStateService {
           localModifiedTime: err.localModifiedTime,
           remoteModifiedTime: err.remoteModifiedTime,
           forceAction: async () => {
-            await this.updateRulesAndRecategorize(newRules, successMessage, true);
+            await this.updateRulesAndRecategorize(
+              newRules,
+              successMessage,
+              true,
+              clearManualOverrideIds,
+            );
           },
         });
         return false;
@@ -380,20 +401,24 @@ export class BudgetStateService {
   }
 
   /**
-   * Ajoute rapidement une règle IBAN ou mot-clé (depuis l'écran Pareto ou Règles).
+   * Ajoute rapidement une règle IBAN ou mot-clé (depuis l'écran Catégories ou Règles).
    */
-  async addRuleAndRecategorize(params: {
-    ruleType: 'iban' | 'keyword';
-    pattern: string;
-    isRegex?: boolean;
-    merchant: string;
-    categoryId: string;
-  }): Promise<boolean> {
-    const current = this._rules();
-    const merchant = params.merchant.trim();
-    const pattern = params.pattern.trim();
-    if (!pattern || !params.categoryId) return false;
+  async addRuleAndRecategorize(params: BatchRuleEntry): Promise<boolean> {
+    return this.addRulesBatchAndRecategorize([params]);
+  }
 
+  /**
+   * Ajoute ou met à jour un lot de règles (IBAN et/ou mots-clés) en une seule opération atomique
+   * et recatégorise toutes les transactions sur Google Drive.
+   */
+  async addRulesBatchAndRecategorize(
+    entries: BatchRuleEntry[],
+    options?: { clearManualOverrideIds?: string[] },
+  ): Promise<boolean> {
+    const validEntries = entries.filter((e) => e.pattern.trim() && e.categoryId);
+    if (validEntries.length === 0) return false;
+
+    const current = this._rules();
     const updated: RulesConfig = {
       ...current,
       categories: [...current.categories],
@@ -402,26 +427,80 @@ export class BudgetStateService {
       ignoredTransferRules: [...(current.ignoredTransferRules ?? [])],
     };
 
-    if (params.ruleType === 'iban') {
-      const ibanKey = normalizeIban(pattern);
-      updated.ibanRules[ibanKey] = {
-        merchant: merchant || ibanKey,
-        categoryId: params.categoryId,
-      };
-    } else {
-      const newRule: KeywordRule = {
-        id: this.generateId('kw'),
-        pattern,
-        isRegex: Boolean(params.isRegex),
-        merchant: merchant || pattern,
-        categoryId: params.categoryId,
-      };
-      updated.keywordRules = [newRule, ...updated.keywordRules];
+    const newKeywordRules: KeywordRule[] = [];
+    let appliedCount = 0;
+
+    for (const entry of validEntries) {
+      const pattern = entry.pattern.trim();
+      const merchant = entry.merchant.trim();
+
+      if (entry.ruleType === 'iban') {
+        const ibanKey = normalizeIban(pattern);
+        if (!ibanKey) continue;
+        updated.ibanRules[ibanKey] = {
+          merchant: merchant || ibanKey,
+          categoryId: entry.categoryId,
+        };
+        appliedCount++;
+      } else {
+        const isRegex = Boolean(entry.isRegex);
+        const normKey = isRegex ? pattern : normalizeSearchText(pattern);
+        const existingIdx = updated.keywordRules.findIndex((r) =>
+          isRegex
+            ? r.isRegex && r.pattern.trim() === pattern
+            : !r.isRegex && normalizeSearchText(r.pattern) === normKey,
+        );
+
+        if (existingIdx !== -1) {
+          updated.keywordRules[existingIdx] = {
+            ...updated.keywordRules[existingIdx],
+            pattern,
+            isRegex,
+            merchant: merchant || pattern,
+            categoryId: entry.categoryId,
+          };
+        } else {
+          const dupNewIdx = newKeywordRules.findIndex((r) =>
+            isRegex
+              ? r.isRegex && r.pattern.trim() === pattern
+              : !r.isRegex && normalizeSearchText(r.pattern) === normKey,
+          );
+          if (dupNewIdx !== -1) {
+            newKeywordRules[dupNewIdx] = {
+              ...newKeywordRules[dupNewIdx],
+              merchant: merchant || pattern,
+              categoryId: entry.categoryId,
+            };
+          } else {
+            newKeywordRules.push({
+              id: this.generateId('kw'),
+              pattern,
+              isRegex,
+              merchant: merchant || pattern,
+              categoryId: entry.categoryId,
+            });
+          }
+        }
+        appliedCount++;
+      }
     }
+
+    if (appliedCount === 0) return false;
+
+    if (newKeywordRules.length > 0) {
+      updated.keywordRules = [...newKeywordRules, ...updated.keywordRules];
+    }
+
+    const message =
+      appliedCount === 1
+        ? `Règle « ${validEntries[0].merchant.trim() || validEntries[0].pattern.trim()} » enregistrée et transactions recatégorisées.`
+        : `${appliedCount} règles enregistrées et transactions recatégorisées.`;
 
     return this.updateRulesAndRecategorize(
       updated,
-      `Règle « ${merchant || pattern} » ajoutée et transactions recatégorisées.`,
+      message,
+      false,
+      options?.clearManualOverrideIds,
     );
   }
 
@@ -514,6 +593,85 @@ export class BudgetStateService {
           remoteModifiedTime: err.remoteModifiedTime,
           forceAction: async () => {
             await this.setManualCategoryOverride(transactionId, categoryId, merchantName, true);
+          },
+        });
+        return false;
+      }
+      this.toast.error('Erreur de sauvegarde', this.extractError(err, 'Échec de sauvegarde Drive.'));
+      return false;
+    } finally {
+      this._isSaving.set(false);
+    }
+  }
+
+  /**
+   * Force ou retire la catégorie manuelle sur un lot de transactions en une seule sauvegarde Drive.
+   */
+  async setManualCategoryOverrideBatch(
+    transactionIds: string[],
+    categoryId: string | null,
+    forceOverwrite = false,
+  ): Promise<boolean> {
+    const files = this._projectFiles();
+    if (!files || transactionIds.length === 0) return false;
+
+    const idSet = new Set(transactionIds);
+    const currentRules = this._rules();
+    let changedCount = 0;
+
+    const updatedList = this._transactions()
+      .map((tx) => {
+        if (!idSet.has(tx.id)) return tx;
+        changedCount++;
+
+        if (!categoryId || categoryId === UNCATEGORIZED_ID) {
+          return this.engine.categorizeTransaction(
+            { ...tx, manualOverride: false, categoryId: undefined },
+            currentRules,
+          );
+        }
+
+        return {
+          ...tx,
+          categoryId,
+          manualOverride: true,
+        };
+      })
+      .sort(compareTransactionsByDateDesc);
+
+    if (changedCount === 0) return false;
+
+    this._isSaving.set(true);
+    try {
+      const txPayload: TransactionsFile = {
+        version: 1,
+        updatedAt: new Date().toISOString(),
+        transactions: updatedList,
+      };
+
+      const newTxModTime = await this.drive.saveJsonFile(
+        files.transactionsFileId,
+        txPayload,
+        files.transactionsModifiedTime,
+        'transactions',
+        forceOverwrite,
+      );
+
+      this._transactions.set(updatedList);
+      this._projectFiles.set({ ...files, transactionsModifiedTime: newTxModTime });
+      this.toast.success(
+        'Transactions mises à jour',
+        `${changedCount} transaction(s) catégorisée(s) manuellement sur Google Drive.`,
+      );
+      return true;
+    } catch (err) {
+      if (err instanceof DriveConflictError) {
+        this._conflict.set({
+          fileType: err.fileType,
+          localModifiedTime: err.localModifiedTime,
+          remoteModifiedTime: err.remoteModifiedTime,
+          forceAction: async () => {
+            await this.setManualCategoryOverrideBatch(transactionIds, categoryId, true);
           },
         });
         return false;

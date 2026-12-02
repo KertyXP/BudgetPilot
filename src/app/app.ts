@@ -82,7 +82,7 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
             </a>
 
             <a
-              routerLink="/pareto"
+              routerLink="/categories"
               routerLinkActive="bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300"
               class="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
             >
@@ -91,10 +91,11 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
                   <path
                     stroke-linecap="round"
                     stroke-linejoin="round"
-                    d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z"
+                    d="M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3z"
                   />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 6h.008v.008H6V6z" />
                 </svg>
-                À catégoriser
+                Catégories
               </span>
               @if (state.uncategorizedCount() > 0) {
                 <span
@@ -345,7 +346,7 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
           </a>
 
           <a
-            routerLink="/pareto"
+            routerLink="/categories"
             routerLinkActive="text-indigo-600 dark:text-indigo-400"
             class="relative flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-medium text-slate-500 dark:text-slate-400"
           >
@@ -353,10 +354,11 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
               <path
                 stroke-linecap="round"
                 stroke-linejoin="round"
-                d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z"
+                d="M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3z"
               />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 6h.008v.008H6V6z" />
             </svg>
-            Pareto
+            Catégories
             @if (state.uncategorizedCount() > 0) {
               <span
                 class="absolute right-3 top-1.5 rounded-full bg-amber-500 px-1.5 text-[9px] font-bold text-white"

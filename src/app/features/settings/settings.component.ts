@@ -398,7 +398,7 @@ type SettingsTab = 'categories' | 'transfers';
             <p class="font-semibold">Comment fonctionnent les règles de transferts ignorés ?</p>
             <p class="mt-1 leading-relaxed text-indigo-800/90 dark:text-indigo-300/90">
               Les transactions correspondantes sont automatiquement masquées du tableau de bord, de
-              l’écran « À catégoriser » et (par défaut) de la liste des transactions. Pour une
+              l’écran « Catégories » et (par défaut) de la liste des transactions. Pour une
               dépense, la <strong>source</strong> est votre compte (<code class="font-mono">Numéro de compte</code>
               Fortis) et la <strong>destination</strong> est la contrepartie ; pour un virement
               entrant, c’est l’inverse. Laissez un champ vide pour ignorer tout transfert

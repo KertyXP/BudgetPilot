@@ -26,6 +26,27 @@ export interface ParetoGroup {
   dateRange: { min: string; max: string };
 }
 
+export interface BatchRuleEntry {
+  ruleType: 'iban' | 'keyword';
+  pattern: string;
+  isRegex?: boolean;
+  merchant: string;
+  categoryId: string;
+}
+
+export interface ProposedRuleDraft {
+  id: string;
+  enabled: boolean;
+  ruleType: 'iban' | 'keyword';
+  iban?: string;
+  pattern: string;
+  isRegex: boolean;
+  merchant: string;
+  selectedTxCount: number;
+  alreadyExists: boolean;
+  sampleLabel: string;
+}
+
 export interface TransactionTransferEndpoints {
   sourceIban?: string;
   sourceName?: string;
@@ -285,7 +306,15 @@ export class CategorizationEngineService {
       (tx) => !tx.ignoredTransfer && !this.isIgnoredTransfer(tx, rules) && this.isUncategorized(tx, validIds),
     );
 
-    if (uncategorized.length === 0) {
+    return this.buildTransactionGroups(uncategorized);
+  }
+
+  /**
+   * Regroupe un ensemble quelconque de transactions par IBAN de contrepartie (si présent)
+   * ou par motif nettoyé (pour les paiements carte), trié par volume absolu décroissant.
+   */
+  buildTransactionGroups(transactions: Transaction[]): ParetoGroup[] {
+    if (transactions.length === 0) {
       return [];
     }
 
@@ -301,7 +330,7 @@ export class CategorizationEngineService {
       }
     >();
 
-    for (const tx of uncategorized) {
+    for (const tx of transactions) {
       const normIban = normalizeIban(tx.counterpartyIban);
       const normAccount = normalizeIban(tx.accountIban) || undefined;
 
@@ -347,7 +376,7 @@ export class CategorizationEngineService {
       }
     }
 
-    const totalVolumeAbs = uncategorized.reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
+    const totalVolumeAbs = transactions.reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
 
     const groups: ParetoGroup[] = Array.from(bucketMap.entries())
       .map(([key, bucket]) => {
@@ -396,6 +425,53 @@ export class CategorizationEngineService {
     return groups;
   }
 
+  /**
+   * Génère une proposition dédupliquée de règles (IBAN + mots-clés) à partir d'une sélection
+   * de transactions (ex : plusieurs IBAN de restaurants ou pharmacies cochés ensemble).
+   */
+  buildRuleDraftsFromTransactions(
+    transactions: Transaction[],
+    existingRules: RulesConfig,
+  ): ProposedRuleDraft[] {
+    const groups = this.buildTransactionGroups(transactions);
+    const existingKeywordPatterns = new Set(
+      existingRules.keywordRules
+        .filter((r) => !r.isRegex)
+        .map((r) => normalizeSearchText(r.pattern)),
+    );
+
+    return groups.map((group) => {
+      if (group.groupType === 'iban' && group.iban) {
+        const existingIbanRule = this.findIbanRule(group.iban, existingRules);
+        return {
+          id: group.key,
+          enabled: true,
+          ruleType: 'iban',
+          iban: group.iban,
+          pattern: group.iban,
+          isRegex: false,
+          merchant: existingIbanRule?.merchant || group.suggestedMerchant,
+          selectedTxCount: group.count,
+          alreadyExists: Boolean(existingIbanRule),
+          sampleLabel: group.displayLabel,
+        };
+      }
+
+      const normStem = normalizeSearchText(group.suggestedPattern);
+      return {
+        id: group.key,
+        enabled: true,
+        ruleType: 'keyword',
+        pattern: group.suggestedPattern,
+        isRegex: false,
+        merchant: group.suggestedMerchant,
+        selectedTxCount: group.count,
+        alreadyExists: existingKeywordPatterns.has(normStem),
+        sampleLabel: group.displayLabel,
+      };
+    });
+  }
+
   private matchesEndpoint(pattern: string, iban?: string, name?: string): boolean {
     if (!pattern) return true;
     const normPattern = normalizeIban(pattern);
@@ -425,7 +501,7 @@ export class CategorizationEngineService {
    * pour regrouper les paiements par carte / sans IBAN
    * (ex: "INTERMARCHE NANINNE 5100 NAMUR" -> "INTERMARCHE NANINNE").
    */
-  private extractGroupStem(tx: Transaction): string {
+  extractGroupStem(tx: Transaction): string {
     const rawName = (tx.counterpartyName ?? '').replace(/\s+/g, ' ').trim();
     if (rawName) {
       const beforeLongDigits = rawName.split(/\s+\d{3,}\b/)[0]?.trim() ?? '';

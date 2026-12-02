@@ -157,7 +157,7 @@ type RulesTab = 'iban' | 'keywords';
 
           @if (ibanEntries().length === 0) {
             <div class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-              Aucune règle IBAN définie. Créez-en ici ou depuis l’écran « À catégoriser ».
+              Aucune règle IBAN définie. Créez-en ici ou depuis l’écran « Catégories ».
             </div>
           } @else {
             <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">

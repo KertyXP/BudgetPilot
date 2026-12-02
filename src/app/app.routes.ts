@@ -17,10 +17,15 @@ export const routes: Routes = [
     canActivate: [projectGuard],
   },
   {
-    path: 'pareto',
+    path: 'categories',
     loadComponent: () =>
-      import('./features/pareto/pareto.component').then((m) => m.ParetoComponent),
+      import('./features/categories/categories.component').then((m) => m.CategoriesComponent),
     canActivate: [projectGuard],
+  },
+  {
+    path: 'pareto',
+    redirectTo: 'categories',
+    pathMatch: 'full',
   },
   {
     path: 'transactions',
