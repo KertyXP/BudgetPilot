@@ -1,57 +1,153 @@
 import { Category, UNCATEGORIZED_ID } from './rules.model';
 
 export interface CategoryTreeNode {
+  category: Category;
+  /** Alias rétro-compatible vers `category` */
   parent: Category;
-  children: Category[];
+  /** Profondeur dans l'arbre (0 = racine, 1 = sous-catégorie, 2 = sous-sous-catégorie, etc.) */
+  depth: number;
+  children: CategoryTreeNode[];
+}
+
+export interface FlatCategoryOption {
+  category: Category;
+  depth: number;
+  hasChildren: boolean;
+  /** Libellé indenté adapté aux menus déroulants <select> */
+  indentedLabel: string;
+  /** Chemin hiérarchique complet (ex : "Alimentation › Restaurants › Fast-food") */
+  fullLabel: string;
 }
 
 /**
- * Construit un arbre à 2 niveaux (niveau 1 + sous-catégories niveau 2).
- * Les sous-catégories orphelines (parent inexistant) sont promues en niveau 1 par sécurité.
+ * Construit un arbre récursif de catégories à profondeur arbitraire.
+ * Les catégories orphelines (parent inexistant) ou prises dans un cycle sont promues en racines par sécurité.
  */
 export function buildCategoryTree(categories: Category[]): CategoryTreeNode[] {
-  const level1Ids = new Set(categories.filter((c) => !c.parentId).map((c) => c.id));
+  const byId = new Map<string, Category>();
+  for (const cat of categories) {
+    byId.set(cat.id, cat);
+  }
+
+  // Détecte les cycles ou parents invalides pour garantir qu'aucune catégorie ne disparaisse
+  const validParentById = new Map<string, string | undefined>();
+  for (const cat of categories) {
+    let validParent: string | undefined =
+      cat.parentId && cat.parentId !== cat.id && byId.has(cat.parentId) ? cat.parentId : undefined;
+
+    if (validParent) {
+      const seen = new Set<string>([cat.id]);
+      let curr: string | undefined = validParent;
+      while (curr) {
+        if (seen.has(curr)) {
+          validParent = undefined;
+          break;
+        }
+        seen.add(curr);
+        const nextCat = byId.get(curr);
+        curr =
+          nextCat?.parentId && nextCat.parentId !== nextCat.id && byId.has(nextCat.parentId)
+            ? nextCat.parentId
+            : undefined;
+      }
+    }
+
+    validParentById.set(cat.id, validParent);
+  }
+
   const childrenByParent = new Map<string, Category[]>();
-  const parents: Category[] = [];
+  const roots: Category[] = [];
 
   for (const cat of categories) {
-    if (!cat.parentId || !level1Ids.has(cat.parentId)) {
-      parents.push(cat);
+    const parentId = validParentById.get(cat.id);
+    if (!parentId) {
+      roots.push(cat);
     } else {
-      const list = childrenByParent.get(cat.parentId);
+      const list = childrenByParent.get(parentId);
       if (list) {
         list.push(cat);
       } else {
-        childrenByParent.set(cat.parentId, [cat]);
+        childrenByParent.set(parentId, [cat]);
       }
     }
   }
 
-  return parents.map((parent) => ({
-    parent,
-    children: childrenByParent.get(parent.id) ?? [],
-  }));
+  const buildNode = (cat: Category, depth: number, pathGuard: Set<string>): CategoryTreeNode => {
+    const nextGuard = new Set(pathGuard);
+    nextGuard.add(cat.id);
+    const rawChildren = childrenByParent.get(cat.id) ?? [];
+    const childNodes: CategoryTreeNode[] = [];
+
+    for (const child of rawChildren) {
+      if (nextGuard.has(child.id)) continue;
+      childNodes.push(buildNode(child, depth + 1, nextGuard));
+    }
+
+    return {
+      category: cat,
+      parent: cat,
+      depth,
+      children: childNodes,
+    };
+  };
+
+  return roots.map((root) => buildNode(root, 0, new Set()));
 }
 
 /**
- * Retourne la catégorie de niveau 1 correspondant à `categoryId`
- * (elle-même si niveau 1, ou sa parente si niveau 2).
+ * Aplatit un arbre de catégories en ordre préfixe pour alimenter les menus déroulants <select>
+ * quel que soit le nombre de niveaux d'imbrication.
+ */
+export function flattenCategoryTree(nodes: CategoryTreeNode[]): FlatCategoryOption[] {
+  const result: FlatCategoryOption[] = [];
+
+  const visit = (node: CategoryTreeNode, ancestors: string[]): void => {
+    const chain = [...ancestors, node.category.name];
+    const indent =
+      node.depth === 0 ? '' : `${'\u00A0\u00A0'.repeat(node.depth)}↳ `;
+    result.push({
+      category: node.category,
+      depth: node.depth,
+      hasChildren: node.children.length > 0,
+      indentedLabel: `${indent}${node.category.name}`,
+      fullLabel: chain.join(' › '),
+    });
+    for (const child of node.children) {
+      visit(child, chain);
+    }
+  };
+
+  for (const root of nodes) {
+    visit(root, []);
+  }
+
+  return result;
+}
+
+/**
+ * Retourne la catégorie racine (niveau 1) correspondant à `categoryId`
+ * en remontant toute la chaîne des parents (protégé contre les cycles).
  */
 export function getLevel1Category(
   categoryId: string | undefined,
   catMap: Map<string, Category>,
 ): Category | undefined {
   if (!categoryId || categoryId === UNCATEGORIZED_ID) return undefined;
-  const cat = catMap.get(categoryId);
-  if (!cat) return undefined;
-  if (cat.parentId) {
-    return catMap.get(cat.parentId) ?? cat;
+  let curr = catMap.get(categoryId);
+  if (!curr) return undefined;
+
+  const visited = new Set<string>([curr.id]);
+  while (curr.parentId) {
+    const parent = catMap.get(curr.parentId);
+    if (!parent || visited.has(parent.id)) break;
+    visited.add(parent.id);
+    curr = parent;
   }
-  return cat;
+  return curr;
 }
 
 /**
- * Retourne le chemin lisible d'une catégorie (ex: "Frais fixes › Abonnements" ou "Divers").
+ * Retourne le chemin complet d'une catégorie (ex: "Alimentation › Restaurants › Fast-food").
  */
 export function getCategoryFullLabel(
   categoryId: string | undefined,
@@ -59,19 +155,24 @@ export function getCategoryFullLabel(
   fallback = 'Non catégorisé',
 ): string {
   if (!categoryId || categoryId === UNCATEGORIZED_ID) return fallback;
-  const cat = catMap.get(categoryId);
-  if (!cat) return fallback;
-  if (cat.parentId) {
-    const parent = catMap.get(cat.parentId);
-    if (parent) {
-      return `${parent.name} › ${cat.name}`;
-    }
+  let curr = catMap.get(categoryId);
+  if (!curr) return fallback;
+
+  const names: string[] = [curr.name];
+  const visited = new Set<string>([curr.id]);
+  while (curr.parentId) {
+    const parent = catMap.get(curr.parentId);
+    if (!parent || visited.has(parent.id)) break;
+    visited.add(parent.id);
+    names.unshift(parent.name);
+    curr = parent;
   }
-  return cat.name;
+
+  return names.join(' › ');
 }
 
 /**
- * Retourne la couleur d'une catégorie (ou celle de sa parente en secours).
+ * Retourne la couleur d'une catégorie (ou celle de son premier ancêtre coloré en secours).
  */
 export function getCategoryEffectiveColor(
   categoryId: string | undefined,
@@ -79,44 +180,85 @@ export function getCategoryEffectiveColor(
   fallback = '#94a3b8',
 ): string {
   if (!categoryId || categoryId === UNCATEGORIZED_ID) return fallback;
-  const cat = catMap.get(categoryId);
-  if (!cat) return fallback;
-  if (cat.color) return cat.color;
-  if (cat.parentId) {
-    return catMap.get(cat.parentId)?.color ?? fallback;
+  let curr = catMap.get(categoryId);
+  const visited = new Set<string>();
+
+  while (curr && !visited.has(curr.id)) {
+    visited.add(curr.id);
+    if (curr.color) return curr.color;
+    curr = curr.parentId ? catMap.get(curr.parentId) : undefined;
   }
   return fallback;
 }
 
 /**
- * Retourne l'ensemble des IDs correspondant à une catégorie et ses éventuelles sous-catégories.
+ * Retourne l'ensemble des IDs correspondant à une catégorie et TOUS ses descendants récursifs.
  */
 export function getCategoryAndDescendantIds(
   categoryId: string,
   categories: Category[],
 ): Set<string> {
-  const ids = new Set<string>([categoryId]);
+  const childrenByParent = new Map<string, string[]>();
   for (const cat of categories) {
-    if (cat.parentId === categoryId) {
-      ids.add(cat.id);
+    if (!cat.parentId) continue;
+    const list = childrenByParent.get(cat.parentId);
+    if (list) list.push(cat.id);
+    else childrenByParent.set(cat.parentId, [cat.id]);
+  }
+
+  const ids = new Set<string>([categoryId]);
+  const queue: string[] = [categoryId];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    const children = childrenByParent.get(current);
+    if (!children) continue;
+    for (const childId of children) {
+      if (!ids.has(childId)) {
+        ids.add(childId);
+        queue.push(childId);
+      }
     }
   }
   return ids;
 }
 
 /**
- * Vrai si la catégorie ou sa catégorie parente est marquée comme transfert interne.
+ * Retourne la liste des IDs ancêtres d'une catégorie (du parent direct jusqu'à la racine).
+ */
+export function getCategoryAncestorIds(
+  categoryId: string | undefined,
+  catMap: Map<string, Category>,
+): string[] {
+  if (!categoryId) return [];
+  const ancestors: string[] = [];
+  const visited = new Set<string>([categoryId]);
+  let curr = catMap.get(categoryId);
+
+  while (curr?.parentId) {
+    const parent = catMap.get(curr.parentId);
+    if (!parent || visited.has(parent.id)) break;
+    visited.add(parent.id);
+    ancestors.push(parent.id);
+    curr = parent;
+  }
+  return ancestors;
+}
+
+/**
+ * Vrai si la catégorie ou l'un de ses ancêtres est marqué comme transfert interne.
  */
 export function isInternalTransferCategory(
   categoryId: string | undefined,
   catMap: Map<string, Category>,
 ): boolean {
   if (!categoryId || categoryId === UNCATEGORIZED_ID) return false;
-  const cat = catMap.get(categoryId);
-  if (!cat) return false;
-  if (cat.isInternalTransfer) return true;
-  if (cat.parentId) {
-    return Boolean(catMap.get(cat.parentId)?.isInternalTransfer);
+  let curr = catMap.get(categoryId);
+  const visited = new Set<string>();
+
+  while (curr && !visited.has(curr.id)) {
+    visited.add(curr.id);
+    if (curr.isInternalTransfer) return true;
+    curr = curr.parentId ? catMap.get(curr.parentId) : undefined;
   }
   return false;
 }

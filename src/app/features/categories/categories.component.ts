@@ -1,5 +1,5 @@
 import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
-import { CurrencyPipe, DecimalPipe } from '@angular/common';
+import { CurrencyPipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { BudgetStateService } from '../../core/services/budget-state.service';
@@ -16,12 +16,14 @@ import { ToastService } from '../../core/services/toast.service';
 import {
   CATEGORY_COLOR_PALETTE,
   Category,
+  CategoryTreeNode,
   FileTag,
   Transaction,
   TransactionPreviewInfo,
   UNCATEGORIZED_ID,
   compareTransactionsByDateDesc,
   formatIsoDateFr,
+  getCategoryAncestorIds,
   getCategoryAndDescendantIds,
   parseTransactionPreview,
 } from '../../models';
@@ -31,22 +33,18 @@ type SortMode = 'date_desc' | 'amount_desc' | 'name_asc';
 type RuleBuilderMode = 'batch' | 'single_keyword';
 
 interface CategoryTreeStatNode {
-  parent: Category;
+  category: Category;
+  depth: number;
   count: number;
   net: number;
   absTotal: number;
-  children: {
-    category: Category;
-    count: number;
-    net: number;
-    absTotal: number;
-  }[];
+  children: CategoryTreeStatNode[];
 }
 
 @Component({
   selector: 'app-categories',
   standalone: true,
-  imports: [CurrencyPipe, DecimalPipe, FormsModule, RouterLink],
+  imports: [CurrencyPipe, DecimalPipe, NgTemplateOutlet, FormsModule, RouterLink],
   template: `
     <div class="space-y-5">
       <!-- En-tête global + progression de catégorisation -->
@@ -226,183 +224,133 @@ interface CategoryTreeStatNode {
             </div>
           </div>
 
-          <!-- Arbre 2 niveaux des catégories -->
-          <div class="max-h-[55vh] space-y-1 overflow-y-auto pr-0.5 lg:max-h-[calc(100vh-22rem)]">
-            @for (node of filteredCategoryTree(); track node.parent.id) {
-              <div>
-                <div class="group flex items-center gap-0.5">
-                  @if (node.children.length > 0) {
-                    <button
-                      type="button"
-                      (click)="toggleParentExpanded(node.parent.id)"
-                      [attr.aria-label]="
-                        isParentExpanded(node.parent.id) ? 'Replier ' + node.parent.name : 'Déplier ' + node.parent.name
-                      "
-                      class="flex h-7 w-6 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+          <!-- Arbre récursif multi-niveaux des catégories -->
+          <ng-template #categoryNodeTpl let-node="node">
+            <div>
+              <div class="group flex items-center gap-0.5">
+                @if (node.children.length > 0) {
+                  <button
+                    type="button"
+                    (click)="toggleParentExpanded(node.category.id)"
+                    [attr.aria-label]="
+                      isParentExpanded(node.category.id)
+                        ? 'Replier ' + node.category.name
+                        : 'Déplier ' + node.category.name
+                    "
+                    class="flex h-6 w-5 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                  >
+                    <svg
+                      class="h-3.5 w-3.5 transition-transform"
+                      [class.rotate-90]="isParentExpanded(node.category.id)"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      stroke-width="2"
                     >
-                      <svg
-                        class="h-3.5 w-3.5 transition-transform"
-                        [class.rotate-90]="isParentExpanded(node.parent.id)"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                        stroke-width="2"
-                      >
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
-                      </svg>
-                    </button>
-                  } @else {
-                    <span class="w-6 shrink-0"></span>
-                  }
-
-                  <button
-                    type="button"
-                    (click)="selectCategory(node.parent.id)"
-                    class="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition"
-                    [class]="
-                      selectedCategory() === node.parent.id
-                        ? 'bg-indigo-600 text-white shadow-xs'
-                        : node.count === 0
-                          ? 'text-slate-400 hover:bg-slate-100 dark:text-slate-500 dark:hover:bg-slate-800'
-                          : 'text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800'
-                    "
-                  >
-                    <span class="flex min-w-0 items-center gap-2">
-                      <span
-                        class="h-2.5 w-2.5 shrink-0 rounded-full"
-                        [style.background-color]="
-                          selectedCategory() === node.parent.id ? '#ffffff' : node.parent.color
-                        "
-                      ></span>
-                      <span class="truncate font-semibold">{{ node.parent.name }}</span>
-                    </span>
-
-                    <span class="flex shrink-0 items-center gap-1.5 tabular-nums">
-                      @if (node.count > 0) {
-                        <span
-                          class="text-[11px] font-medium"
-                          [class]="
-                            selectedCategory() === node.parent.id
-                              ? 'text-indigo-100'
-                              : node.net >= 0
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-slate-500 dark:text-slate-400'
-                          "
-                        >
-                          {{ node.net | currency: 'EUR' : 'symbol' : '1.0-0' }}
-                        </span>
-                      }
-                      <span
-                        class="rounded-full px-1.5 py-0.5 text-[10px] font-bold"
-                        [class]="
-                          selectedCategory() === node.parent.id
-                            ? 'bg-white/20 text-white'
-                            : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                        "
-                      >
-                        {{ node.count }}
-                      </span>
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    (click)="toggleCategoryMenu(node.parent, $event)"
-                    [attr.aria-label]="'Actions pour ' + node.parent.name"
-                    title="Modifier ou ajouter une sous-catégorie"
-                    class="flex h-7 w-6 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:opacity-100 dark:hover:bg-slate-800 dark:hover:text-slate-200 max-lg:opacity-70"
-                    [class]="
-                      openCategoryMenu()?.category?.id === node.parent.id
-                        ? 'bg-slate-100 text-slate-700 opacity-100 dark:bg-slate-800 dark:text-slate-200'
-                        : 'opacity-0 group-hover:opacity-100'
-                    "
-                  >
-                    <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
-                      <path
-                        d="M3 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM8.5 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM14 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0z"
-                      />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
                     </svg>
                   </button>
-                </div>
-
-                <!-- Sous-catégories niveau 2 -->
-                @if (node.children.length > 0 && isParentExpanded(node.parent.id)) {
-                  <div class="ml-6 mt-0.5 space-y-0.5 border-l border-slate-200 pl-2 dark:border-slate-800">
-                    @for (child of node.children; track child.category.id) {
-                      <div class="group flex items-center gap-0.5">
-                        <button
-                          type="button"
-                          (click)="selectCategory(child.category.id)"
-                          class="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition"
-                          [class]="
-                            selectedCategory() === child.category.id
-                              ? 'bg-indigo-600 text-white shadow-xs'
-                              : child.count === 0
-                                ? 'text-slate-400 hover:bg-slate-100 dark:text-slate-500 dark:hover:bg-slate-800'
-                                : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                          "
-                        >
-                          <span class="flex min-w-0 items-center gap-2">
-                            <span
-                              class="h-2 w-2 shrink-0 rounded-full"
-                              [style.background-color]="
-                                selectedCategory() === child.category.id
-                                  ? '#ffffff'
-                                  : child.category.color
-                              "
-                            ></span>
-                            <span class="truncate">{{ child.category.name }}</span>
-                          </span>
-
-                          <span class="flex shrink-0 items-center gap-1.5 tabular-nums">
-                            @if (child.count > 0) {
-                              <span
-                                class="text-[11px]"
-                                [class]="
-                                  selectedCategory() === child.category.id
-                                    ? 'text-indigo-100'
-                                    : 'text-slate-500 dark:text-slate-400'
-                                "
-                              >
-                                {{ child.net | currency: 'EUR' : 'symbol' : '1.0-0' }}
-                              </span>
-                            }
-                            <span
-                              class="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-                              [class]="
-                                selectedCategory() === child.category.id
-                                  ? 'bg-white/20 text-white'
-                                  : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                              "
-                            >
-                              {{ child.count }}
-                            </span>
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          (click)="toggleCategoryMenu(child.category, $event)"
-                          [attr.aria-label]="'Actions pour ' + child.category.name"
-                          title="Modifier ou supprimer cette sous-catégorie"
-                          class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:opacity-100 dark:hover:bg-slate-800 dark:hover:text-slate-200 max-lg:opacity-70"
-                          [class]="
-                            openCategoryMenu()?.category?.id === child.category.id
-                              ? 'bg-slate-100 text-slate-700 opacity-100 dark:bg-slate-800 dark:text-slate-200'
-                              : 'opacity-0 group-hover:opacity-100'
-                          "
-                        >
-                          <svg class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
-                            <path
-                              d="M3 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM8.5 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM14 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0z"
-                            />
-                          </svg>
-                        </button>
-                      </div>
-                    }
-                  </div>
+                } @else {
+                  <span class="w-5 shrink-0"></span>
                 }
+
+                <button
+                  type="button"
+                  (click)="selectCategory(node.category.id)"
+                  class="flex min-w-0 flex-1 items-center justify-between gap-2 text-left text-xs transition"
+                  [class]="
+                    (node.depth === 0 ? 'rounded-xl px-2.5 py-2 ' : 'rounded-lg px-2 py-1.5 ') +
+                    (selectedCategory() === node.category.id
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : node.count === 0
+                        ? 'text-slate-400 hover:bg-slate-100 dark:text-slate-500 dark:hover:bg-slate-800'
+                        : node.depth === 0
+                          ? 'text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800'
+                          : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800')
+                  "
+                >
+                  <span class="flex min-w-0 items-center gap-2">
+                    <span
+                      class="shrink-0 rounded-full"
+                      [class]="node.depth === 0 ? 'h-2.5 w-2.5' : 'h-2 w-2'"
+                      [style.background-color]="
+                        selectedCategory() === node.category.id ? '#ffffff' : node.category.color
+                      "
+                    ></span>
+                    <span class="truncate" [class.font-semibold]="node.depth === 0">
+                      {{ node.category.name }}
+                    </span>
+                  </span>
+
+                  <span class="flex shrink-0 items-center gap-1.5 tabular-nums">
+                    @if (node.count > 0) {
+                      <span
+                        class="text-[11px]"
+                        [class]="
+                          (node.depth === 0 ? 'font-medium ' : '') +
+                          (selectedCategory() === node.category.id
+                            ? 'text-indigo-100'
+                            : node.depth === 0 && node.net >= 0
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-slate-500 dark:text-slate-400')
+                        "
+                      >
+                        {{ node.net | currency: 'EUR' : 'symbol' : '1.0-0' }}
+                      </span>
+                    }
+                    <span
+                      class="rounded-full px-1.5 py-0.5 text-[10px]"
+                      [class]="
+                        (node.depth === 0 ? 'font-bold ' : 'font-semibold ') +
+                        (selectedCategory() === node.category.id
+                          ? 'bg-white/20 text-white'
+                          : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300')
+                      "
+                    >
+                      {{ node.count }}
+                    </span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  (click)="toggleCategoryMenu(node.category, $event)"
+                  [attr.aria-label]="'Actions pour ' + node.category.name"
+                  title="Modifier ou ajouter une sous-catégorie"
+                  class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:opacity-100 dark:hover:bg-slate-800 dark:hover:text-slate-200 max-lg:opacity-70"
+                  [class]="
+                    openCategoryMenu()?.category?.id === node.category.id
+                      ? 'bg-slate-100 text-slate-700 opacity-100 dark:bg-slate-800 dark:text-slate-200'
+                      : 'opacity-0 group-hover:opacity-100'
+                  "
+                >
+                  <svg class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
+                    <path
+                      d="M3 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM8.5 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0zM14 10a1.5 1.5 0 113 0 1.5 1.5 0 01-3 0z"
+                    />
+                  </svg>
+                </button>
               </div>
+
+              @if (node.children.length > 0 && isParentExpanded(node.category.id)) {
+                <div class="ml-4 mt-0.5 space-y-0.5 border-l border-slate-200 pl-1.5 dark:border-slate-800">
+                  @for (child of node.children; track child.category.id) {
+                    <ng-container
+                      [ngTemplateOutlet]="categoryNodeTpl"
+                      [ngTemplateOutletContext]="{ node: child }"
+                    />
+                  }
+                </div>
+              }
+            </div>
+          </ng-template>
+
+          <div class="max-h-[55vh] space-y-1 overflow-y-auto pr-0.5 lg:max-h-[calc(100vh-22rem)]">
+            @for (node of filteredCategoryTree(); track node.category.id) {
+              <ng-container
+                [ngTemplateOutlet]="categoryNodeTpl"
+                [ngTemplateOutletContext]="{ node: node }"
+              />
             } @empty {
               <p class="py-4 text-center text-xs text-slate-400">Aucune catégorie trouvée.</p>
             }
@@ -767,17 +715,8 @@ interface CategoryTreeStatNode {
                             [style.border-left-color]="categoryColor(tx.categoryId)"
                           >
                             <option [value]="UNCATEGORIZED_ID">Sans catégorie</option>
-                            @for (node of state.categoryTree(); track node.parent.id) {
-                              @if (node.children.length > 0) {
-                                <optgroup [label]="node.parent.name">
-                                  @for (child of node.children; track child.id) {
-                                    <option [value]="child.id">{{ child.name }}</option>
-                                  }
-                                  <option [value]="node.parent.id">{{ node.parent.name }} (général)</option>
-                                </optgroup>
-                              } @else {
-                                <option [value]="node.parent.id">{{ node.parent.name }}</option>
-                              }
+                            @for (opt of state.flatCategoryOptions(); track opt.category.id) {
+                              <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
                             }
                           </select>
 
@@ -1027,17 +966,8 @@ interface CategoryTreeStatNode {
                   class="max-w-[175px] rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 >
                   <option value="">Catégoriser sans règle…</option>
-                  @for (node of state.categoryTree(); track node.parent.id) {
-                    @if (node.children.length > 0) {
-                      <optgroup [label]="node.parent.name">
-                        @for (child of node.children; track child.id) {
-                          <option [value]="child.id">{{ child.name }}</option>
-                        }
-                        <option [value]="node.parent.id">{{ node.parent.name }} (général)</option>
-                      </optgroup>
-                    } @else {
-                      <option [value]="node.parent.id">{{ node.parent.name }}</option>
-                    }
+                  @for (opt of state.flatCategoryOptions(); track opt.category.id) {
+                    <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
                   }
                 </select>
                 @if (quickManualCategoryId) {
@@ -1121,17 +1051,8 @@ interface CategoryTreeStatNode {
                   class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                 >
                   <option value="" disabled>Choisir une catégorie…</option>
-                  @for (node of state.categoryTree(); track node.parent.id) {
-                    @if (node.children.length > 0) {
-                      <optgroup [label]="node.parent.name">
-                        @for (child of node.children; track child.id) {
-                          <option [value]="child.id">{{ child.name }}</option>
-                        }
-                        <option [value]="node.parent.id">{{ node.parent.name }} (général)</option>
-                      </optgroup>
-                    } @else {
-                      <option [value]="node.parent.id">{{ node.parent.name }}</option>
-                    }
+                  @for (opt of state.flatCategoryOptions(); track opt.category.id) {
+                    <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
                   }
                 </select>
               </div>
@@ -1443,18 +1364,16 @@ interface CategoryTreeStatNode {
             Modifier la catégorie
           </button>
 
-          @if (!menu.category.parentId) {
-            <button
-              type="button"
-              (click)="openAddSubcategoryModal(menu.category)"
-              class="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-indigo-700 transition hover:bg-indigo-50/70 dark:text-indigo-300 dark:hover:bg-indigo-950/50"
-            >
-              <svg class="h-4 w-4 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-              </svg>
-              Ajouter une sous-catégorie
-            </button>
-          }
+          <button
+            type="button"
+            (click)="openAddSubcategoryModal(menu.category)"
+            class="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-indigo-700 transition hover:bg-indigo-50/70 dark:text-indigo-300 dark:hover:bg-indigo-950/50"
+          >
+            <svg class="h-4 w-4 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            Ajouter une sous-catégorie
+          </button>
 
           <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
 
@@ -1537,25 +1456,19 @@ interface CategoryTreeStatNode {
               <!-- Niveau / Catégorie parente -->
               <div>
                 <label class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  Niveau / Catégorie parente
+                  Catégorie parente
                 </label>
                 <select
                   name="catFormParentId"
                   [(ngModel)]="catFormParentId"
                   (ngModelChange)="onCategoryParentChanged($event)"
-                  [disabled]="editingCategoryHasChildren()"
-                  class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                 >
-                  <option value="">Niveau 1 — Catégorie principale</option>
-                  @for (p of availableCategoryParents(); track p.id) {
-                    <option [value]="p.id">Sous-catégorie de « {{ p.name }} »</option>
+                  <option value="">Aucune — Catégorie principale (racine)</option>
+                  @for (opt of availableCategoryParents(); track opt.category.id) {
+                    <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
                   }
                 </select>
-                @if (editingCategoryHasChildren()) {
-                  <p class="mt-1 text-[11px] text-slate-400">
-                    Cette catégorie contient des sous-catégories et reste donc au niveau 1.
-                  </p>
-                }
               </div>
 
               <!-- Couleur + Palette -->
@@ -1704,7 +1617,7 @@ export class CategoriesComponent implements OnInit {
     return { count: list.length, net };
   });
 
-  /** Arbre 2 niveaux enrichi des compteurs & totaux par catégorie */
+  /** Arbre récursif enrichi des compteurs & totaux cumulés par catégorie */
   readonly categoryTreeStats = computed<CategoryTreeStatNode[]>(() => {
     const txs = this.state.activeTransactions();
     const countsById = new Map<string, { count: number; net: number; absTotal: number }>();
@@ -1722,51 +1635,44 @@ export class CategoriesComponent implements OnInit {
       }
     }
 
-    return this.state.categoryTree().map((node) => {
-      const direct = countsById.get(node.parent.id) ?? { count: 0, net: 0, absTotal: 0 };
-      const children = node.children.map((child) => {
-        const s = countsById.get(child.id) ?? { count: 0, net: 0, absTotal: 0 };
-        return {
-          category: child,
-          count: s.count,
-          net: s.net,
-          absTotal: s.absTotal,
-        };
-      });
-
-      const totalCount = direct.count + children.reduce((sum, c) => sum + c.count, 0);
-      const totalNet = direct.net + children.reduce((sum, c) => sum + c.net, 0);
-      const totalAbs = direct.absTotal + children.reduce((sum, c) => sum + c.absTotal, 0);
-
+    const buildStats = (node: CategoryTreeNode): CategoryTreeStatNode => {
+      const direct = countsById.get(node.category.id) ?? { count: 0, net: 0, absTotal: 0 };
+      const children = node.children.map((child) => buildStats(child));
       return {
-        parent: node.parent,
-        count: totalCount,
-        net: totalNet,
-        absTotal: totalAbs,
+        category: node.category,
+        depth: node.depth,
+        count: direct.count + children.reduce((sum, c) => sum + c.count, 0),
+        net: direct.net + children.reduce((sum, c) => sum + c.net, 0),
+        absTotal: direct.absTotal + children.reduce((sum, c) => sum + c.absTotal, 0),
         children,
       };
-    });
+    };
+
+    return this.state.categoryTree().map((root) => buildStats(root));
   });
 
-  /** Arbre filtré par le champ de filtre des catégories */
+  /** Arbre filtré récursivement par le champ de filtre des catégories */
   readonly filteredCategoryTree = computed<CategoryTreeStatNode[]>(() => {
     const q = normalizeSearchText(this.categoryFilterText());
     const tree = this.categoryTreeStats();
     if (!q) return tree;
 
-    const result: CategoryTreeStatNode[] = [];
-    for (const node of tree) {
-      const parentMatches = normalizeSearchText(node.parent.name).includes(q);
-      const matchingChildren = node.children.filter((c) =>
-        normalizeSearchText(c.category.name).includes(q),
-      );
-      if (parentMatches) {
-        result.push(node);
-      } else if (matchingChildren.length > 0) {
-        result.push({ ...node, children: matchingChildren });
+    const filterNodes = (nodes: CategoryTreeStatNode[]): CategoryTreeStatNode[] => {
+      const result: CategoryTreeStatNode[] = [];
+      for (const node of nodes) {
+        if (normalizeSearchText(node.category.name).includes(q)) {
+          result.push(node);
+        } else {
+          const matchingChildren = filterNodes(node.children);
+          if (matchingChildren.length > 0) {
+            result.push({ ...node, children: matchingChildren });
+          }
+        }
       }
-    }
-    return result;
+      return result;
+    };
+
+    return filterNodes(tree);
   });
 
   /** Métadonnées d'affichage pour la catégorie actuellement sélectionnée */
@@ -1903,15 +1809,15 @@ export class CategoriesComponent implements OnInit {
     () => this.modalSourceTransactions().filter((tx) => Boolean(tx.manualOverride)).length,
   );
 
-  readonly editingCategoryHasChildren = computed(() => {
-    const id = this.editingCategoryId();
-    if (!id) return false;
-    return this.state.rules().categories.some((c) => c.parentId === id);
-  });
-
+  /** Tous les parents possibles (tous niveaux confondus), en excluant la catégorie éditée et ses descendants */
   readonly availableCategoryParents = computed(() => {
     const editId = this.editingCategoryId();
-    return this.state.level1Categories().filter((p) => p.id !== editId);
+    const excluded = editId
+      ? getCategoryAndDescendantIds(editId, this.state.rules().categories)
+      : null;
+    return this.state
+      .flatCategoryOptions()
+      .filter((opt) => !excluded || !excluded.has(opt.category.id));
   });
 
   @HostListener('document:keydown.escape')
@@ -1937,7 +1843,7 @@ export class CategoriesComponent implements OnInit {
     const el = event.currentTarget as HTMLElement | null;
     const rect = el?.getBoundingClientRect();
     const menuWidth = 208;
-    const menuHeight = category.parentId ? 140 : 180;
+    const menuHeight = 180;
     const top = rect
       ? Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - menuHeight - 8))
       : 80;
@@ -2006,6 +1912,7 @@ export class CategoriesComponent implements OnInit {
 
     let updatedCategories: Category[];
     if (editId) {
+      const forbiddenParents = getCategoryAndDescendantIds(editId, current.categories);
       updatedCategories = current.categories.map((c) => {
         if (c.id !== editId) return c;
         const next: Category = {
@@ -2014,7 +1921,7 @@ export class CategoriesComponent implements OnInit {
           color: this.catFormColor,
           isInternalTransfer: this.catFormIsInternalTransfer,
         };
-        if (parentId && parentId !== editId && !this.editingCategoryHasChildren()) {
+        if (parentId && !forbiddenParents.has(parentId)) {
           next.parentId = parentId;
         } else {
           delete next.parentId;
@@ -2055,11 +1962,11 @@ export class CategoriesComponent implements OnInit {
 
     if (ok) {
       if (parentId) {
-        // S'assure que la catégorie parente est dépliée pour voir immédiatement la nouvelle sous-catégorie
+        // Déplie le parent et toute sa chaîne d'ancêtres pour afficher immédiatement la nouvelle sous-catégorie
+        const toExpand = [parentId, ...getCategoryAncestorIds(parentId, this.state.categoryMap())];
         this.collapsedParents.update((curr) => {
-          if (!curr.has(parentId)) return curr;
           const next = new Set(curr);
-          next.delete(parentId);
+          for (const id of toExpand) next.delete(id);
           return next;
         });
       }
@@ -2070,15 +1977,15 @@ export class CategoriesComponent implements OnInit {
   async deleteCategoryFromMenu(cat: Category): Promise<void> {
     this.closeCategoryMenu();
     const current = this.state.rules();
-    const childIds = current.categories.filter((c) => c.parentId === cat.id).map((c) => c.id);
+    const idsToRemove = getCategoryAndDescendantIds(cat.id, current.categories);
+    const descendantCount = idsToRemove.size - 1;
     const confirmMsg =
-      childIds.length > 0
-        ? `Supprimer la catégorie « ${cat.name} » ainsi que ses ${childIds.length} sous-catégorie(s) ?`
+      descendantCount > 0
+        ? `Supprimer la catégorie « ${cat.name} » ainsi que ses ${descendantCount} sous-catégorie(s) ?`
         : `Supprimer la catégorie « ${cat.name} » ?`;
 
     if (!window.confirm(confirmMsg)) return;
 
-    const idsToRemove = new Set<string>([cat.id, ...childIds]);
     const updatedCategories = current.categories.filter((c) => !idsToRemove.has(c.id));
 
     const updatedIbanRules = { ...current.ibanRules };
@@ -2120,10 +2027,10 @@ export class CategoriesComponent implements OnInit {
   }
 
   areAllParentsExpanded(): boolean {
-    const parentsWithChildren = this.categoryTreeStats().filter((n) => n.children.length > 0);
-    if (parentsWithChildren.length === 0) return true;
+    const expandableIds = this.collectExpandableCategoryIds(this.categoryTreeStats());
+    if (expandableIds.length === 0) return true;
     const collapsed = this.collapsedParents();
-    return parentsWithChildren.every((n) => !collapsed.has(n.parent.id));
+    return expandableIds.every((id) => !collapsed.has(id));
   }
 
   toggleParentExpanded(parentId: string): void {
@@ -2137,15 +2044,24 @@ export class CategoriesComponent implements OnInit {
 
   toggleAllCategoriesExpanded(): void {
     if (this.areAllParentsExpanded()) {
-      const all = new Set(
-        this.categoryTreeStats()
-          .filter((n) => n.children.length > 0)
-          .map((n) => n.parent.id),
-      );
-      this.collapsedParents.set(all);
+      this.collapsedParents.set(new Set(this.collectExpandableCategoryIds(this.categoryTreeStats())));
     } else {
       this.collapsedParents.set(new Set());
     }
+  }
+
+  private collectExpandableCategoryIds(nodes: CategoryTreeStatNode[]): string[] {
+    const ids: string[] = [];
+    const visit = (list: CategoryTreeStatNode[]) => {
+      for (const node of list) {
+        if (node.children.length > 0) {
+          ids.push(node.category.id);
+          visit(node.children);
+        }
+      }
+    };
+    visit(nodes);
+    return ids;
   }
 
   // --- Recherche & affichage ---

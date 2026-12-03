@@ -129,17 +129,8 @@ type RulesTab = 'iban' | 'keywords';
                 class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
               >
                 <option value="" disabled>Choisir…</option>
-                @for (node of state.categoryTree(); track node.parent.id) {
-                  @if (node.children.length > 0) {
-                    <optgroup [label]="node.parent.name">
-                      @for (child of node.children; track child.id) {
-                        <option [value]="child.id">{{ child.name }}</option>
-                      }
-                      <option [value]="node.parent.id">{{ node.parent.name }} (général)</option>
-                    </optgroup>
-                  } @else {
-                    <option [value]="node.parent.id">{{ node.parent.name }}</option>
-                  }
+                @for (opt of state.flatCategoryOptions(); track opt.category.id) {
+                  <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
                 }
               </select>
             </div>
@@ -271,17 +262,8 @@ type RulesTab = 'iban' | 'keywords';
                 class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
               >
                 <option value="" disabled>Choisir…</option>
-                @for (node of state.categoryTree(); track node.parent.id) {
-                  @if (node.children.length > 0) {
-                    <optgroup [label]="node.parent.name">
-                      @for (child of node.children; track child.id) {
-                        <option [value]="child.id">{{ child.name }}</option>
-                      }
-                      <option [value]="node.parent.id">{{ node.parent.name }} (général)</option>
-                    </optgroup>
-                  } @else {
-                    <option [value]="node.parent.id">{{ node.parent.name }}</option>
-                  }
+                @for (opt of state.flatCategoryOptions(); track opt.category.id) {
+                  <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
                 }
               </select>
             </div>

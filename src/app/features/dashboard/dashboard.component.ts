@@ -1121,12 +1121,20 @@ export class DashboardComponent implements OnDestroy {
 
     if (totals.size === 0) return [];
 
+    const parentName = catMap.get(parentId)?.name ?? '';
+    const parentPrefix = parentName ? `${parentName} › ` : '';
+
     return Array.from(totals.entries())
       .map(([cid, data]) => {
         const cat = catMap.get(cid);
+        const fullLabel = getCategoryFullLabel(cid, catMap, 'Autre');
+        const relativeLabel =
+          parentPrefix && fullLabel.startsWith(parentPrefix)
+            ? fullLabel.slice(parentPrefix.length)
+            : (cat?.name ?? 'Autre');
         return {
           categoryId: cid,
-          name: cid === parentId ? `${cat?.name ?? 'Catégorie'} (général)` : (cat?.name ?? 'Autre'),
+          name: cid === parentId ? `${cat?.name ?? 'Catégorie'} (général)` : relativeLabel,
           color: getCategoryEffectiveColor(cid, catMap, '#94a3b8'),
           total: Math.round((data.total / divisor) * 100) / 100,
           count: data.count,
@@ -1357,39 +1365,39 @@ export class DashboardComponent implements OnDestroy {
 
       const avgLineDatasets = isAvg
         ? [
-            {
-              type: 'line' as const,
-              label: 'Moy. dépenses / mois',
-              data: months.map(() => Math.round(kpi.expenses * 100) / 100),
-              borderColor: '#f43f5e',
-              backgroundColor: '#f43f5e',
-              borderWidth: 2,
-              borderDash: [6, 4],
-              pointRadius: 0,
-              pointHoverRadius: 4,
-              fill: false,
-              stack: 'avg-expenses-line',
-              order: 0,
-            },
-            ...(kpi.income > 0
-              ? [
-                  {
-                    type: 'line' as const,
-                    label: 'Moy. revenus / mois',
-                    data: months.map(() => Math.round(kpi.income * 100) / 100),
-                    borderColor: '#059669',
-                    backgroundColor: '#059669',
-                    borderWidth: 2,
-                    borderDash: [6, 4],
-                    pointRadius: 0,
-                    pointHoverRadius: 4,
-                    fill: false,
-                    stack: 'avg-income-line',
-                    order: 0,
-                  },
-                ]
-              : []),
-          ]
+          {
+            type: 'line' as const,
+            label: 'Moy. dépenses / mois',
+            data: months.map(() => Math.round(kpi.expenses * 100) / 100),
+            borderColor: '#f43f5e',
+            backgroundColor: '#f43f5e',
+            borderWidth: 2,
+            borderDash: [6, 4],
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            fill: false,
+            stack: 'avg-expenses-line',
+            order: 0,
+          },
+          ...(kpi.income > 0
+            ? [
+              {
+                type: 'line' as const,
+                label: 'Moy. revenus / mois',
+                data: months.map(() => Math.round(kpi.income * 100) / 100),
+                borderColor: '#059669',
+                backgroundColor: '#059669',
+                borderWidth: 2,
+                borderDash: [6, 4],
+                pointRadius: 0,
+                pointHoverRadius: 4,
+                fill: false,
+                stack: 'avg-income-line',
+                order: 0,
+              },
+            ]
+            : []),
+        ]
         : [];
 
       const textColor = dark ? '#94a3b8' : '#475569';

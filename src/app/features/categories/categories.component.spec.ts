@@ -15,6 +15,7 @@ import {
   UNCATEGORIZED_ID,
   buildCategoryTree,
   createDefaultRulesConfig,
+  flattenCategoryTree,
   getCategoryEffectiveColor,
   getCategoryFullLabel,
 } from '../../models';
@@ -64,7 +65,8 @@ describe('CategoriesComponent', () => {
       isSaving: signal(false).asReadonly(),
       categoryMap,
       categoryTree,
-      level1Categories: computed(() => categoryTree().map((node) => node.parent)),
+      flatCategoryOptions: computed(() => flattenCategoryTree(categoryTree())),
+      level1Categories: computed(() => categoryTree().map((node) => node.category)),
       getTransactionFileTag: () => null,
       getCategoryFullLabel: (id?: string, fallback = 'Non catégorisé') =>
         getCategoryFullLabel(id, categoryMap(), fallback),
@@ -293,5 +295,59 @@ describe('CategoriesComponent', () => {
     expect(updatedSub?.name).toBe('Dentiste & Orthodontie');
     expect(updatedSub?.color).toBe('#10b981');
     expect(updatedSub?.parentId).toBe('sante');
+  });
+
+  it('permet à une sous-catégorie d’héberger ses propres sous-catégories, agrège les totaux et empêche les cycles', async () => {
+    const { component } = setup([
+      {
+        id: 't_fast',
+        date: '2026-11-20',
+        amount: -18,
+        currency: 'EUR',
+        counterpartyName: 'BURGER HOUSE',
+        details: 'Fast-food',
+        categoryId: 'alimentation-restaurants-fast-food',
+      },
+    ]);
+
+    const resto = component.state.categoryMap().get('alimentation-restaurants')!;
+    expect(resto.parentId).toBe('alimentation-boissons');
+
+    // 1. Ajoute une sous-sous-catégorie "Fast-food" sous la sous-catégorie "Restaurants"
+    component.openAddSubcategoryModal(resto);
+    expect(component.catFormParentId).toBe('alimentation-restaurants');
+    component.catFormName = 'Fast-food';
+    await component.saveCategoryModal();
+
+    const fastFood = component.state.categoryMap().get('alimentation-restaurants-fast-food');
+    expect(fastFood).toBeTruthy();
+    expect(fastFood?.parentId).toBe('alimentation-restaurants');
+
+    // 2. Les totaux remontent récursivement jusqu'à "Restaurants" et "Alimentation et boissons"
+    const alimStat = component
+      .categoryTreeStats()
+      .find((n) => n.category.id === 'alimentation-boissons');
+    expect(alimStat?.count).toBe(1);
+    expect(alimStat?.net).toBe(-18);
+
+    const restoStat = alimStat?.children.find((n) => n.category.id === 'alimentation-restaurants');
+    expect(restoStat?.count).toBe(1);
+    expect(restoStat?.children.map((n) => n.category.id)).toEqual([
+      'alimentation-restaurants-fast-food',
+    ]);
+
+    // 3. Sélectionner "Alimentation et boissons" ou "Restaurants" affiche la transaction de niveau 3
+    component.selectCategory('alimentation-boissons');
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['t_fast']);
+    component.selectCategory('alimentation-restaurants');
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['t_fast']);
+
+    // 4. Éditer "Restaurants" exclut "Restaurants" et "Fast-food" des parents possibles (anti-cycle)
+    component.openEditCategoryModal(resto);
+    const parentIds = component.availableCategoryParents().map((o) => o.category.id);
+    expect(parentIds).not.toContain('alimentation-restaurants');
+    expect(parentIds).not.toContain('alimentation-restaurants-fast-food');
+    expect(parentIds).toContain('alimentation-boissons');
+    expect(parentIds).toContain('sante');
   });
 });

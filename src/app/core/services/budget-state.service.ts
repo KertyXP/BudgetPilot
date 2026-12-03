@@ -16,6 +16,7 @@ import {
   buildCategoryTree,
   compareTransactionsByDateDesc,
   createDefaultRulesConfig,
+  flattenCategoryTree,
   getCategoryEffectiveColor,
   getCategoryFullLabel,
 } from '../../models';
@@ -74,7 +75,9 @@ export class BudgetStateService {
 
   readonly categoryTree = computed(() => buildCategoryTree(this._rules().categories));
 
-  readonly level1Categories = computed(() => this.categoryTree().map((node) => node.parent));
+  readonly flatCategoryOptions = computed(() => flattenCategoryTree(this.categoryTree()));
+
+  readonly level1Categories = computed(() => this.categoryTree().map((node) => node.category));
 
   readonly fileTags = computed<FileTag[]>(() => this._rules().fileTags ?? []);
 

@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { BudgetStateService } from '../../core/services/budget-state.service';
@@ -13,6 +14,7 @@ import {
   DEFAULT_CATEGORIES,
   IgnoredTransferRule,
   RulesConfig,
+  getCategoryAndDescendantIds,
 } from '../../models';
 
 type SettingsTab = 'categories' | 'transfers';
@@ -20,7 +22,7 @@ type SettingsTab = 'categories' | 'transfers';
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [NgTemplateOutlet, FormsModule, RouterLink],
   template: `
     <div class="space-y-6">
       <!-- En-tête -->
@@ -146,28 +148,22 @@ type SettingsTab = 'categories' | 'transfers';
                 />
               </div>
 
-              <!-- Catégorie parente (niveau 1) -->
+              <!-- Catégorie parente -->
               <div class="sm:col-span-4">
                 <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                  Niveau / Catégorie parente
+                  Catégorie parente
                 </label>
                 <select
                   name="catParentId"
                   [(ngModel)]="catParentId"
                   (ngModelChange)="onParentSelectionChanged($event)"
-                  [disabled]="editingCategoryHasChildren()"
-                  class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                 >
-                  <option value="">Niveau 1 — Catégorie principale</option>
-                  @for (p of availableParentOptions(); track p.id) {
-                    <option [value]="p.id">Sous-catégorie de « {{ p.name }} »</option>
+                  <option value="">Aucune — Catégorie principale (racine)</option>
+                  @for (opt of availableParentOptions(); track opt.category.id) {
+                    <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
                   }
                 </select>
-                @if (editingCategoryHasChildren()) {
-                  <p class="mt-1 text-[11px] text-slate-400">
-                    Contient des sous-catégories : reste au niveau 1.
-                  </p>
-                }
               </div>
 
               <!-- Couleur -->
@@ -315,7 +311,74 @@ type SettingsTab = 'categories' | 'transfers';
                   </div>
                 </div>
 
-                <!-- Liste Niveau 2 -->
+                <!-- Liste récursive des sous-catégories -->
+                <ng-template #settingsSubNodeTpl let-subNode="subNode">
+                  <li class="space-y-1.5">
+                    <div
+                      class="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60"
+                    >
+                      <div class="flex min-w-0 items-center gap-2.5">
+                        <label
+                          class="relative flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full ring-1 ring-slate-300 transition hover:scale-110 dark:ring-slate-600"
+                          [style.background-color]="subNode.category.color"
+                          title="Changer la couleur rapidement"
+                        >
+                          <input
+                            type="color"
+                            [value]="subNode.category.color"
+                            (change)="quickUpdateColor(subNode.category, $event)"
+                            [disabled]="state.isSaving()"
+                            class="sr-only"
+                          />
+                        </label>
+                        <span class="truncate text-xs font-medium text-slate-800 dark:text-slate-200">
+                          {{ subNode.category.name }}
+                        </span>
+                        <span class="hidden font-mono text-[10px] text-slate-400 sm:inline">
+                          {{ subNode.category.color }}
+                        </span>
+                      </div>
+
+                      <div class="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          (click)="prepareAddSubcategory(subNode.category)"
+                          class="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/60"
+                          title="Ajouter une sous-catégorie"
+                        >
+                          + Sous-cat.
+                        </button>
+                        <button
+                          type="button"
+                          (click)="startEditCategory(subNode.category)"
+                          class="rounded-md px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                        >
+                          Éditer
+                        </button>
+                        <button
+                          type="button"
+                          (click)="deleteCategory(subNode.category)"
+                          [disabled]="state.isSaving()"
+                          class="rounded-md px-2 py-0.5 text-[11px] font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/60"
+                        >
+                          Suppr.
+                        </button>
+                      </div>
+                    </div>
+
+                    @if (subNode.children.length > 0) {
+                      <ul class="ml-4 space-y-1.5 border-l border-slate-200 pl-2.5 dark:border-slate-700">
+                        @for (nested of subNode.children; track nested.category.id) {
+                          <ng-container
+                            [ngTemplateOutlet]="settingsSubNodeTpl"
+                            [ngTemplateOutletContext]="{ subNode: nested }"
+                          />
+                        }
+                      </ul>
+                    }
+                  </li>
+                </ng-template>
+
                 <div class="flex-1 p-3">
                   @if (node.children.length === 0) {
                     <div
@@ -332,50 +395,11 @@ type SettingsTab = 'categories' | 'transfers';
                     </div>
                   } @else {
                     <ul class="space-y-1.5">
-                      @for (child of node.children; track child.id) {
-                        <li
-                          class="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-800/60"
-                        >
-                          <div class="flex min-w-0 items-center gap-2.5">
-                            <label
-                              class="relative flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full ring-1 ring-slate-300 transition hover:scale-110 dark:ring-slate-600"
-                              [style.background-color]="child.color"
-                              title="Changer la couleur rapidement"
-                            >
-                              <input
-                                type="color"
-                                [value]="child.color"
-                                (change)="quickUpdateColor(child, $event)"
-                                [disabled]="state.isSaving()"
-                                class="sr-only"
-                              />
-                            </label>
-                            <span class="truncate text-xs font-medium text-slate-800 dark:text-slate-200">
-                              {{ child.name }}
-                            </span>
-                            <span class="hidden font-mono text-[10px] text-slate-400 sm:inline">
-                              {{ child.color }}
-                            </span>
-                          </div>
-
-                          <div class="flex shrink-0 items-center gap-1">
-                            <button
-                              type="button"
-                              (click)="startEditCategory(child)"
-                              class="rounded-md px-2 py-0.5 text-[11px] font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/60"
-                            >
-                              Éditer
-                            </button>
-                            <button
-                              type="button"
-                              (click)="deleteCategory(child)"
-                              [disabled]="state.isSaving()"
-                              class="rounded-md px-2 py-0.5 text-[11px] font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/60"
-                            >
-                              Suppr.
-                            </button>
-                          </div>
-                        </li>
+                      @for (child of node.children; track child.category.id) {
+                        <ng-container
+                          [ngTemplateOutlet]="settingsSubNodeTpl"
+                          [ngTemplateOutletContext]="{ subNode: child }"
+                        />
                       }
                     </ul>
                   }
@@ -647,15 +671,14 @@ export class SettingsComponent {
 
   readonly ignoredRules = computed(() => this.state.rules().ignoredTransferRules ?? []);
 
-  readonly editingCategoryHasChildren = computed(() => {
-    const id = this.editingCategoryId();
-    if (!id) return false;
-    return this.state.rules().categories.some((c) => c.parentId === id);
-  });
-
   readonly availableParentOptions = computed(() => {
     const editId = this.editingCategoryId();
-    return this.state.level1Categories().filter((c) => c.id !== editId);
+    const excluded = editId
+      ? getCategoryAndDescendantIds(editId, this.state.rules().categories)
+      : null;
+    return this.state
+      .flatCategoryOptions()
+      .filter((opt) => !excluded || !excluded.has(opt.category.id));
   });
 
   readonly draftTransferMatchCount = computed(() => {
@@ -722,6 +745,7 @@ export class SettingsComponent {
 
     let updatedCategories: Category[];
     if (editId) {
+      const forbiddenParents = getCategoryAndDescendantIds(editId, current.categories);
       updatedCategories = current.categories.map((c) => {
         if (c.id !== editId) return c;
         const next: Category = {
@@ -730,7 +754,7 @@ export class SettingsComponent {
           color: this.catColor,
           isInternalTransfer: this.catIsInternalTransfer,
         };
-        if (parentId && parentId !== editId && !this.editingCategoryHasChildren()) {
+        if (parentId && !forbiddenParents.has(parentId)) {
           next.parentId = parentId;
         } else {
           delete next.parentId;
@@ -791,15 +815,15 @@ export class SettingsComponent {
 
   async deleteCategory(cat: Category): Promise<void> {
     const current = this.state.rules();
-    const childIds = current.categories.filter((c) => c.parentId === cat.id).map((c) => c.id);
+    const idsToRemove = getCategoryAndDescendantIds(cat.id, current.categories);
+    const descendantCount = idsToRemove.size - 1;
     const confirmMsg =
-      childIds.length > 0
-        ? `Supprimer la catégorie « ${cat.name} » ainsi que ses ${childIds.length} sous-catégorie(s) ?`
+      descendantCount > 0
+        ? `Supprimer la catégorie « ${cat.name} » ainsi que ses ${descendantCount} sous-catégorie(s) ?`
         : `Supprimer la catégorie « ${cat.name} » ?`;
 
     if (!window.confirm(confirmMsg)) return;
 
-    const idsToRemove = new Set<string>([cat.id, ...childIds]);
     const updatedCategories = current.categories.filter((c) => !idsToRemove.has(c.id));
 
     const updatedIbanRules = { ...current.ibanRules };

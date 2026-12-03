@@ -114,17 +114,8 @@ import {
           >
             <option value="all">Toutes les catégories</option>
             <option [value]="UNCATEGORIZED_ID">Non catégorisées</option>
-            @for (node of state.categoryTree(); track node.parent.id) {
-              @if (node.children.length > 0) {
-                <optgroup [label]="node.parent.name">
-                  <option [value]="node.parent.id">Tout « {{ node.parent.name }} »</option>
-                  @for (child of node.children; track child.id) {
-                    <option [value]="child.id">↳ {{ child.name }}</option>
-                  }
-                </optgroup>
-              } @else {
-                <option [value]="node.parent.id">{{ node.parent.name }}</option>
-              }
+            @for (opt of state.flatCategoryOptions(); track opt.category.id) {
+              <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
             }
           </select>
         </div>
@@ -301,17 +292,8 @@ import {
                         [style.border-left-color]="categoryColor(tx.categoryId)"
                       >
                         <option [value]="UNCATEGORIZED_ID">Non catégorisé (auto)</option>
-                        @for (node of state.categoryTree(); track node.parent.id) {
-                          @if (node.children.length > 0) {
-                            <optgroup [label]="node.parent.name">
-                              @for (child of node.children; track child.id) {
-                                <option [value]="child.id">{{ child.name }}</option>
-                              }
-                              <option [value]="node.parent.id">{{ node.parent.name }} (général)</option>
-                            </optgroup>
-                          } @else {
-                            <option [value]="node.parent.id">{{ node.parent.name }}</option>
-                          }
+                        @for (opt of state.flatCategoryOptions(); track opt.category.id) {
+                          <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
                         }
                       </select>
 

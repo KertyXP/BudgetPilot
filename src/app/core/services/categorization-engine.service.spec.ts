@@ -6,10 +6,12 @@ import {
   UNCATEGORIZED_ID,
   buildCategoryTree,
   createDefaultRulesConfig,
+  flattenCategoryTree,
   formatIsoDateFr,
   getCategoryAndDescendantIds,
   getCategoryFullLabel,
   getLevel1Category,
+  isInternalTransferCategory,
   parseTransactionPreview,
 } from '../../models';
 
@@ -152,14 +154,37 @@ describe('CategorizationEngineService', () => {
     expect(groups[1].totalAbsAmount).toBe(20);
   });
 
-  it('gère les catégories à 2 niveaux (arbre, parent niveau 1, chemin complet et descendants)', () => {
-    const categories = rules.categories;
+  it('gère les catégories multi-niveaux (arbre récursif, parent racine, chemin complet, descendants et protection cycles)', () => {
+    const categories = [
+      ...rules.categories,
+      {
+        id: 'alimentation-restaurants-fastfood',
+        name: 'Fast-food',
+        color: '#fb923c',
+        parentId: 'alimentation-restaurants',
+      },
+      {
+        id: 'alimentation-restaurants-fastfood-burgers',
+        name: 'Burgers',
+        color: '#fdba74',
+        parentId: 'alimentation-restaurants-fastfood',
+      },
+      {
+        id: 'epargne-compte',
+        name: 'Compte épargne',
+        color: '#8b5cf6',
+        parentId: 'epargne',
+      },
+    ];
+    const epargneIdx = categories.findIndex((c) => c.id === 'epargne');
+    categories[epargneIdx] = { ...categories[epargneIdx], isInternalTransfer: true };
+
     const catMap = new Map(categories.map((c) => [c.id, c]));
     const tree = buildCategoryTree(categories);
 
-    const fraisFixesNode = tree.find((n) => n.parent.id === 'frais-fixes');
+    const fraisFixesNode = tree.find((n) => n.category.id === 'frais-fixes');
     expect(fraisFixesNode).toBeDefined();
-    expect(fraisFixesNode!.children.map((c) => c.name)).toEqual([
+    expect(fraisFixesNode!.children.map((c) => c.category.name)).toEqual([
       'Crédit habitation',
       'Abonnements',
       'Assurances',
@@ -167,26 +192,50 @@ describe('CategorizationEngineService', () => {
       'Autre',
     ]);
 
-    const alimNode = tree.find((n) => n.parent.id === 'alimentation-boissons');
-    expect(alimNode?.children.map((c) => c.name)).toEqual([
+    const alimNode = tree.find((n) => n.category.id === 'alimentation-boissons');
+    expect(alimNode?.children.map((c) => c.category.name)).toEqual([
       'Courses',
       'Café & snack',
       'Restaurants',
     ]);
 
-    const diversNode = tree.find((n) => n.parent.id === 'divers');
+    const restoNode = alimNode?.children.find((c) => c.category.id === 'alimentation-restaurants');
+    expect(restoNode?.depth).toBe(1);
+    expect(restoNode?.children.map((c) => c.category.name)).toEqual(['Fast-food']);
+    expect(restoNode?.children[0].depth).toBe(2);
+    expect(restoNode?.children[0].children.map((c) => c.category.name)).toEqual(['Burgers']);
+    expect(restoNode?.children[0].children[0].depth).toBe(3);
+
+    const diversNode = tree.find((n) => n.category.id === 'divers');
     expect(diversNode?.children.length).toBe(0);
 
-    expect(getLevel1Category('alimentation-courses', catMap)?.id).toBe('alimentation-boissons');
-    expect(getCategoryFullLabel('alimentation-courses', catMap)).toBe(
-      'Alimentation et boissons › Courses',
+    // Remontée jusqu'à la racine et chemin complet sur 4 niveaux
+    expect(getLevel1Category('alimentation-restaurants-fastfood-burgers', catMap)?.id).toBe(
+      'alimentation-boissons',
+    );
+    expect(getCategoryFullLabel('alimentation-restaurants-fastfood-burgers', catMap)).toBe(
+      'Alimentation et boissons › Restaurants › Fast-food › Burgers',
     );
     expect(getCategoryFullLabel('divers', catMap)).toBe('Divers');
 
-    const descendants = getCategoryAndDescendantIds('frais-fixes', categories);
-    expect(descendants.has('frais-fixes')).toBe(true);
-    expect(descendants.has('frais-fixes-abonnements')).toBe(true);
-    expect(descendants.has('alimentation-courses')).toBe(false);
+    // Descendants récursifs
+    const alimDescendants = getCategoryAndDescendantIds('alimentation-boissons', categories);
+    expect(alimDescendants.has('alimentation-boissons')).toBe(true);
+    expect(alimDescendants.has('alimentation-restaurants')).toBe(true);
+    expect(alimDescendants.has('alimentation-restaurants-fastfood')).toBe(true);
+    expect(alimDescendants.has('alimentation-restaurants-fastfood-burgers')).toBe(true);
+    expect(alimDescendants.has('frais-fixes')).toBe(false);
+
+    // Transfert interne hérité sur toute la chaîne d'ancêtres
+    expect(isInternalTransferCategory('epargne-compte', catMap)).toBe(true);
+
+    // Aplatissement préfixe pour les <select>
+    const flat = flattenCategoryTree(tree);
+    const burgerOpt = flat.find((o) => o.category.id === 'alimentation-restaurants-fastfood-burgers');
+    expect(burgerOpt?.depth).toBe(3);
+    expect(burgerOpt?.fullLabel).toBe(
+      'Alimentation et boissons › Restaurants › Fast-food › Burgers',
+    );
   });
 
   it('ignore les transferts correspondant aux règles source / destination (directionnel, bidirectionnel et wildcard) et les exclut de Pareto', () => {
