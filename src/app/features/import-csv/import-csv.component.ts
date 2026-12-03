@@ -272,9 +272,9 @@ interface FilePreviewModalState {
                       <td class="whitespace-nowrap px-3 py-2">
                         @if (tx.ignoredTransfer) {
                           <span
-                            class="inline-flex rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-700 dark:text-slate-200"
+                            class="inline-flex rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-950/70 dark:text-sky-300"
                           >
-                            Transfert ignoré
+                            Intercompte
                           </span>
                         } @else if (categoryOf(tx.categoryId); as cat) {
                           <span

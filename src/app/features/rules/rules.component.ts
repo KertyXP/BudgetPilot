@@ -39,7 +39,7 @@ interface IbanGroupStatRow {
             routerLink="/settings"
             class="inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950"
           >
-            Catégories & Transferts ignorés →
+            Catégories & Intercomptes →
           </a>
           <button
             type="button"
@@ -148,7 +148,7 @@ interface IbanGroupStatRow {
                 class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
               >
                 <option value="" disabled>Choisir…</option>
-                <option [value]="IGNORE_RULE_TARGET">Ignorer (liste d’exclusion)</option>
+                <option [value]="INTERACCOUNT_RULE_TARGET">Transaction intercompte</option>
                 @for (opt of state.flatCategoryOptions(); track opt.category.id) {
                   <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
                 }
@@ -282,7 +282,7 @@ interface IbanGroupStatRow {
                 class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
               >
                 <option value="" disabled>Choisir…</option>
-                <option [value]="IGNORE_RULE_TARGET">Ignorer (liste d’exclusion)</option>
+                <option [value]="INTERACCOUNT_RULE_TARGET">Transaction intercompte</option>
                 @for (opt of state.flatCategoryOptions(); track opt.category.id) {
                   <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
                 }
@@ -620,7 +620,7 @@ export class RulesComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
 
   readonly activeTab = signal<RulesTab>('iban');
-  readonly IGNORE_RULE_TARGET = '__ignore__';
+  readonly INTERACCOUNT_RULE_TARGET = '__interaccount__';
 
   // Form IBAN
   ibanInput = '';
@@ -698,8 +698,8 @@ export class RulesComponent implements OnInit {
     const iban = normalizeIban(this.ibanInput);
     if (!iban || !this.ibanCategoryId) return;
 
-    if (this.ibanCategoryId === this.IGNORE_RULE_TARGET) {
-      const ok = await this.state.addIgnoredTransferRule({
+    if (this.ibanCategoryId === this.INTERACCOUNT_RULE_TARGET) {
+      const ok = await this.state.addInterAccountRule({
         label: this.ibanMerchant.trim() || iban,
         destination: iban,
         bidirectional: true,
@@ -783,8 +783,8 @@ export class RulesComponent implements OnInit {
     const editId = this.editingKeywordId();
     const merchant = this.kwMerchant.trim() || pattern;
 
-    if (this.kwCategoryId === this.IGNORE_RULE_TARGET) {
-      const nextIgnored = [
+    if (this.kwCategoryId === this.INTERACCOUNT_RULE_TARGET) {
+      const nextInterAccount = [
         {
           id: this.state.generateId('ign'),
           label: merchant,
@@ -801,9 +801,9 @@ export class RulesComponent implements OnInit {
         {
           ...current,
           keywordRules: nextKeywords,
-          ignoredTransferRules: nextIgnored,
+          ignoredTransferRules: nextInterAccount,
         },
-        `Règle d’exclusion « ${merchant} » ajoutée.`,
+        `Règle intercompte « ${merchant} » ajoutée.`,
       );
       if (ok) {
         this.cancelEditKeyword();

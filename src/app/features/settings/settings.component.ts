@@ -1,7 +1,7 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { BudgetStateService } from '../../core/services/budget-state.service';
 import {
   CategorizationEngineService,
@@ -30,8 +30,8 @@ type SettingsTab = 'categories' | 'transfers';
         <div>
           <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Configuration</h1>
           <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Personnalisez vos catégories à 2 niveaux, leurs couleurs et les transferts à ignorer.
-            Sauvegardé automatiquement dans <code class="font-mono text-xs">regles.json</code> sur
+            Personnalisez vos catégories à 2 niveaux, leurs couleurs et les règles de transactions
+            intercompte. Sauvegardé automatiquement dans <code class="font-mono text-xs">regles.json</code> sur
             Google Drive.
           </p>
         </div>
@@ -83,12 +83,12 @@ type SettingsTab = 'categories' | 'transfers';
               : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
           "
         >
-          Transferts ignorés ({{ ignoredRules().length }})
-          @if (state.ignoredCount() > 0) {
+          Intercomptes ({{ interAccountRules().length }})
+          @if (state.interAccountCount() > 0) {
             <span
-              class="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+              class="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-950/70 dark:text-sky-300"
             >
-              {{ state.ignoredCount() }} masqués
+              {{ state.interAccountCount() }}
             </span>
           }
         </button>
@@ -411,7 +411,7 @@ type SettingsTab = 'categories' | 'transfers';
       }
 
       <!-- ========================================================= -->
-      <!-- ONGLET 2 : TRANSFERTS IGNORÉS (SOURCE / DESTINATION)      -->
+      <!-- ONGLET 2 : TRANSACTIONS INTERCOMPTE (SOURCE / DESTINATION)-->
       <!-- ========================================================= -->
       @if (activeTab() === 'transfers') {
         <div class="space-y-5">
@@ -419,13 +419,15 @@ type SettingsTab = 'categories' | 'transfers';
           <div
             class="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-4 text-xs text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-200"
           >
-            <p class="font-semibold">Comment fonctionnent les règles de transferts ignorés ?</p>
+            <p class="font-semibold">Comment fonctionnent les règles intercompte ?</p>
             <p class="mt-1 leading-relaxed text-indigo-800/90 dark:text-indigo-300/90">
-              Les transactions correspondantes sont automatiquement masquées du tableau de bord et
-              (par défaut) de l’écran « Transactions ». Pour une dépense, la <strong>source</strong>
-              est votre compte (<code class="font-mono">Numéro de compte</code> Fortis) et la
-              <strong>destination</strong> est la contrepartie ; pour un virement entrant, c’est
-              l’inverse. Laissez un champ vide pour ignorer tout transfert impliquant l’autre compte.
+              Les transactions correspondantes sont automatiquement classées comme
+              <strong>transactions intercompte</strong> : elles apparaissent dans l’onglet
+              <strong>Intercomptes</strong> du tableau de bord (sans fausser vos dépenses ni vos
+              rentrées) et restent consultables dans l’écran « Transactions ». Pour une sortie, la
+              <strong>source</strong> est votre compte (<code class="font-mono">Numéro de compte</code> Fortis)
+              et la <strong>destination</strong> est la contrepartie ; pour un virement entrant, c’est
+              l’inverse. Laissez un champ vide pour détecter tout transfert impliquant l’autre compte.
             </p>
           </div>
 
@@ -439,7 +441,7 @@ type SettingsTab = 'categories' | 'transfers';
             }
           </datalist>
 
-          <!-- Formulaire ajout / édition règle de transfert ignoré -->
+          <!-- Formulaire ajout / édition règle intercompte -->
           <form
             (ngSubmit)="saveTransferRule()"
             class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
@@ -448,8 +450,8 @@ type SettingsTab = 'categories' | 'transfers';
               <h2 class="text-sm font-bold text-slate-900 dark:text-white">
                 {{
                   editingTransferId()
-                    ? 'Modifier la règle de transfert ignoré'
-                    : 'Ajouter une règle de transfert ignoré'
+                    ? 'Modifier la règle intercompte'
+                    : 'Ajouter une règle intercompte'
                 }}
               </h2>
               @if (transferSource().trim() || transferDestination().trim()) {
@@ -543,7 +545,7 @@ type SettingsTab = 'categories' | 'transfers';
                   (ngModelChange)="transferBidirectional.set($event)"
                   class="h-4 w-4 rounded border-slate-300 text-indigo-600"
                 />
-                Bidirectionnel (ignorer aussi dans le sens inverse Destination → Source)
+                Bidirectionnel (détecter aussi dans le sens inverse Destination → Source)
               </label>
 
               @if (state.detectedIbans().own.length > 0) {
@@ -564,17 +566,17 @@ type SettingsTab = 'categories' | 'transfers';
             </div>
           </form>
 
-          <!-- Liste des règles de transferts ignorés -->
-          @if (ignoredRules().length === 0) {
+          <!-- Liste des règles intercompte -->
+          @if (interAccountRules().length === 0) {
             <div
               class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400"
             >
-              Aucune règle de transfert ignoré définie. Ajoutez vos comptes propres (épargne,
-              compte commun…) ci-dessus pour ne plus voir vos transferts internes.
+              Aucune règle intercompte définie. Ajoutez vos comptes propres (épargne,
+              compte commun…) ci-dessus pour suivre vos transferts intercompte dans leur onglet dédié.
             </div>
           } @else {
             <div class="space-y-2.5">
-              @for (rule of ignoredRules(); track rule.id) {
+              @for (rule of interAccountRules(); track rule.id) {
                 <div
                   class="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between"
                   [class.opacity-60]="rule.enabled === false"
@@ -666,13 +668,21 @@ type SettingsTab = 'categories' | 'transfers';
     </div>
   `,
 })
-export class SettingsComponent {
+export class SettingsComponent implements OnInit {
   readonly state = inject(BudgetStateService);
   private readonly engine = inject(CategorizationEngineService);
   private readonly toast = inject(ToastService);
+  private readonly route = inject(ActivatedRoute);
 
   readonly colorPalette = CATEGORY_COLOR_PALETTE;
   readonly activeTab = signal<SettingsTab>('categories');
+
+  ngOnInit(): void {
+    const tab = this.route.snapshot.queryParamMap.get('tab');
+    if (tab === 'transfers' || tab === 'interaccount') {
+      this.activeTab.set('transfers');
+    }
+  }
 
   // --- Form Catégorie ---
   readonly editingCategoryId = signal<string | null>(null);
@@ -681,14 +691,14 @@ export class SettingsComponent {
   catColor = '#3b82f6';
   catIsInternalTransfer = false;
 
-  // --- Form Transfert ignoré ---
+  // --- Form Règle intercompte ---
   readonly editingTransferId = signal<string | null>(null);
   readonly transferLabel = signal('');
   readonly transferSource = signal('');
   readonly transferDestination = signal('');
   readonly transferBidirectional = signal(true);
 
-  readonly ignoredRules = computed(() => this.state.rules().ignoredTransferRules ?? []);
+  readonly interAccountRules = computed(() => this.state.rules().ignoredTransferRules ?? []);
 
   readonly availableParentOptions = computed(() => {
     const editId = this.editingCategoryId();
@@ -872,7 +882,7 @@ export class SettingsComponent {
 
   async applyFortisTemplate(): Promise<void> {
     const confirmed = window.confirm(
-      'Remplacer vos catégories actuelles par le modèle par défaut à 2 niveaux (inspiré de Fortis : Frais fixes, Alimentation et boissons, Divers, etc.) ? Vos règles de transferts ignorés seront conservées.',
+      'Remplacer vos catégories actuelles par le modèle par défaut à 2 niveaux (inspiré de Fortis : Frais fixes, Alimentation et boissons, Divers, etc.) ? Vos règles intercompte seront conservées.',
     );
     if (!confirmed) return;
 
@@ -953,7 +963,7 @@ export class SettingsComponent {
 
     const ok = await this.state.updateRulesAndRecategorize(
       { ...current, ignoredTransferRules: updatedList },
-      editId ? 'Règle de transfert mise à jour.' : 'Règle de transfert ignoré ajoutée.',
+      editId ? 'Règle intercompte mise à jour.' : 'Règle intercompte ajoutée.',
     );
 
     if (ok) {
@@ -970,7 +980,7 @@ export class SettingsComponent {
 
     await this.state.updateRulesAndRecategorize(
       { ...current, ignoredTransferRules: updatedList },
-      nextEnabled ? 'Règle de transfert réactivée.' : 'Règle de transfert suspendue.',
+      nextEnabled ? 'Règle intercompte réactivée.' : 'Règle intercompte suspendue.',
     );
   }
 
@@ -979,7 +989,7 @@ export class SettingsComponent {
     const updatedList = (current.ignoredTransferRules ?? []).filter((r) => r.id !== id);
     await this.state.updateRulesAndRecategorize(
       { ...current, ignoredTransferRules: updatedList },
-      'Règle de transfert supprimée.',
+      'Règle intercompte supprimée.',
     );
     if (this.editingTransferId() === id) {
       this.cancelEditTransfer();

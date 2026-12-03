@@ -23,7 +23,7 @@ import {
   getCategoryEffectiveColor,
   getCategoryFullLabel,
 } from '../../models';
-import { TransactionsComponent } from './transactions.component';
+import { INTERACCOUNT_CATEGORY_ID, TransactionsComponent } from './transactions.component';
 
 describe('TransactionsComponent', () => {
   function setup(
@@ -51,7 +51,7 @@ describe('TransactionsComponent', () => {
     const activeTransactions = computed(() =>
       transactions().filter((tx) => !tx.ignoredTransfer),
     );
-    const ignoredTransactions = computed(() =>
+    const interAccountTransactions = computed(() =>
       transactions().filter((tx) => Boolean(tx.ignoredTransfer)),
     );
     const uncategorizedTransactions = computed(() => {
@@ -75,8 +75,8 @@ describe('TransactionsComponent', () => {
     });
     const setManualCategoryOverrideBatch = vi.fn(async () => true);
     const setManualCategoryOverride = vi.fn(async () => true);
-    const addIgnoredTransferRule = vi.fn(async () => true);
-    const addIgnoredTransferRulesBatch = vi.fn(
+    const addInterAccountRule = vi.fn(async () => true);
+    const addInterAccountRulesBatch = vi.fn(
       async (_rules: Omit<IgnoredTransferRule, 'id'>[]) => true,
     );
 
@@ -135,10 +135,10 @@ describe('TransactionsComponent', () => {
       rules: rules.asReadonly(),
       transactions: transactions.asReadonly(),
       activeTransactions,
-      ignoredTransactions,
+      interAccountTransactions,
       uncategorizedTransactions,
       uncategorizedCount: computed(() => uncategorizedTransactions().length),
-      ignoredCount: computed(() => ignoredTransactions().length),
+      interAccountCount: computed(() => interAccountTransactions().length),
       categorizationRate: computed(() => {
         const total = activeTransactions().length;
         if (total === 0) return 100;
@@ -161,8 +161,8 @@ describe('TransactionsComponent', () => {
       updateRulesAndRecategorize,
       setManualCategoryOverrideBatch,
       setManualCategoryOverride,
-      addIgnoredTransferRule,
-      addIgnoredTransferRulesBatch,
+      addInterAccountRule,
+      addInterAccountRulesBatch,
       assignIbansToGroup,
       generateId: (prefix = 'id') => `${prefix}_test`,
     };
@@ -196,7 +196,7 @@ describe('TransactionsComponent', () => {
       addRulesBatchAndRecategorize,
       updateRulesAndRecategorize,
       setManualCategoryOverrideBatch,
-      addIgnoredTransferRulesBatch,
+      addInterAccountRulesBatch,
       assignIbansToGroup,
     };
   }
@@ -576,7 +576,7 @@ describe('TransactionsComponent', () => {
     expect(component.detailTransaction()).toBeNull();
   });
 
-  it('filtre par compte bancaire, tag fichier, plage de montants, période, transferts ignorés et numéro de séquence', () => {
+  it('affiche toujours les transactions intercompte et filtre par compte, tag, montants, période, intercomptes et séquence', () => {
     const fileTags: FileTag[] = [
       { id: 'tag_commun', name: 'Compte commun', color: '#10b981' },
       { id: 'tag_perso', name: 'Compte perso', color: '#3b82f6' },
@@ -617,7 +617,7 @@ describe('TransactionsComponent', () => {
           categoryId: 'revenus-salaire',
         },
         {
-          id: 'tx_ignored',
+          id: 'tx_interaccount',
           sequenceNumber: '2026-0404',
           date: '2026-11-22',
           amount: -500,
@@ -625,7 +625,7 @@ describe('TransactionsComponent', () => {
           accountIban: 'BE10 0000 0000 0001',
           counterpartyIban: 'BE20 0000 0000 0002',
           counterpartyName: 'MON COMPTE EPARGNE',
-          details: 'Transfert interne épargne',
+          details: 'Virement intercompte épargne',
           ignoredTransfer: true,
         },
       ],
@@ -634,23 +634,29 @@ describe('TransactionsComponent', () => {
         txTagById: {
           tx_1: 'tag_commun',
           tx_2: 'tag_perso',
-          tx_ignored: 'tag_commun',
+          tx_interaccount: 'tag_commun',
         },
       },
     );
 
-    // Par défaut : aucune non-catégorisée active -> 'all', transferts ignorés masqués
+    // Par défaut : aucune non-catégorisée active -> 'all', toutes les transactions visibles y compris intercompte
     expect(component.selectedCategory()).toBe('all');
-    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_3', 'tx_2', 'tx_1']);
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual([
+      'tx_interaccount',
+      'tx_3',
+      'tx_2',
+      'tx_1',
+    ]);
+    expect(component.interAccountStats().count).toBe(1);
 
     // 1. Filtre par compte bancaire (pastilles)
     expect(component.accountSummaryPills().map((p) => p.key)).toContain('BE10 0000 0000 0001');
     expect(component.accountSummaryPills().map((p) => p.key)).toContain('__missing__');
     component.toggleAccountFilter('BE10 0000 0000 0001');
-    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_1']);
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_interaccount', 'tx_1']);
     expect(component.activeAdvancedFilterCount()).toBe(1);
 
-    // L'arborescence des catégories reflète le sous-ensemble filtré
+    // L'arborescence des catégories reflète le sous-ensemble filtré (hors intercompte)
     const alimStat = component
       .categoryTreeStats()
       .find((n) => n.category.id === 'alimentation-boissons');
@@ -685,27 +691,26 @@ describe('TransactionsComponent', () => {
     component.onSearchChange('2026-0303');
     expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_3']);
     component.onSearchChange('BE20000000000002');
-    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_2']);
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_interaccount', 'tx_2']);
     component.clearSearch();
 
-    // 6. Filtre des transferts ignorés (include / only / exclude)
-    component.onIgnoredFilterChange('include');
+    // 6. Raccourci latéral "Intercomptes"
+    component.selectCategory(INTERACCOUNT_CATEGORY_ID);
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_interaccount']);
+
+    // Retour à "Toutes les catégories" et réinitialisation complète
+    component.selectCategory('all');
+    component.resetAllFilters();
+    expect(component.activeAdvancedFilterCount()).toBe(0);
     expect(component.filteredTransactions().map((t) => t.id)).toEqual([
-      'tx_ignored',
+      'tx_interaccount',
       'tx_3',
       'tx_2',
       'tx_1',
     ]);
-    component.onIgnoredFilterChange('only');
-    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_ignored']);
-
-    // Réinitialisation complète
-    component.resetAllFilters();
-    expect(component.activeAdvancedFilterCount()).toBe(0);
-    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_3', 'tx_2', 'tx_1']);
   });
 
-  it('initialise les filtres avancés depuis les paramètres URL (from, to, ignored, min, max)', () => {
+  it('initialise les filtres avancés et la catégorie intercompte depuis les paramètres URL (category, from, to)', () => {
     const { component } = setup(
       [
         {
@@ -718,7 +723,7 @@ describe('TransactionsComponent', () => {
           categoryId: UNCATEGORIZED_ID,
         },
         {
-          id: 'tx_ign_nov',
+          id: 'tx_ic_nov',
           date: '2026-11-10',
           amount: -300,
           currency: 'EUR',
@@ -729,25 +734,24 @@ describe('TransactionsComponent', () => {
       ],
       {
         queryParams: {
-          ignored: 'only',
+          category: INTERACCOUNT_CATEGORY_ID,
           from: '2026-11-01',
           to: '2026-11-30',
         },
       },
     );
 
-    expect(component.ignoredFilter()).toBe('only');
-    expect(component.selectedCategory()).toBe('all');
+    expect(component.selectedCategory()).toBe(INTERACCOUNT_CATEGORY_ID);
     expect(component.dateFrom()).toBe('2026-11-01');
     expect(component.dateTo()).toBe('2026-11-30');
     expect(component.filtersExpanded()).toBe(true);
-    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_ign_nov']);
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_ic_nov']);
   });
 
-  it('permet d’ajouter des règles IBAN et mots-clés à la liste d’exclusion depuis la modale de création de règles', async () => {
-    const { component, addIgnoredTransferRulesBatch, addRulesBatchAndRecategorize } = setup([
+  it('permet de créer des règles intercompte IBAN et mots-clés depuis la modale de création de règles', async () => {
+    const { component, addInterAccountRulesBatch, addRulesBatchAndRecategorize } = setup([
       {
-        id: 'ign_iban_1',
+        id: 'ic_iban_1',
         date: '2026-11-10',
         amount: -250,
         currency: 'EUR',
@@ -757,7 +761,7 @@ describe('TransactionsComponent', () => {
         categoryId: UNCATEGORIZED_ID,
       },
       {
-        id: 'ign_kw_1',
+        id: 'ic_kw_1',
         date: '2026-11-12',
         amount: -100,
         currency: 'EUR',
@@ -767,19 +771,19 @@ describe('TransactionsComponent', () => {
       },
     ]);
 
-    // 1. Mode lot (IBAN + mot-clé) vers la liste d'exclusion
+    // 1. Mode lot (IBAN + mot-clé) vers les règles intercompte
     component.toggleSelectAllFiltered();
     component.openRuleModal();
     expect(component.ruleTargetAction()).toBe('categorize');
     expect(component.canSubmitRuleModal()).toBe(false);
 
-    component.ruleTargetAction.set('ignore');
+    component.ruleTargetAction.set('interaccount');
     expect(component.canSubmitRuleModal()).toBe(true);
 
     await component.submitRuleModal();
     expect(addRulesBatchAndRecategorize).not.toHaveBeenCalled();
-    expect(addIgnoredTransferRulesBatch).toHaveBeenCalledTimes(1);
-    const [batchRules] = addIgnoredTransferRulesBatch.mock.calls[0];
+    expect(addInterAccountRulesBatch).toHaveBeenCalledTimes(1);
+    const [batchRules] = addInterAccountRulesBatch.mock.calls[0];
     expect(batchRules).toHaveLength(2);
     expect(batchRules).toContainEqual(
       expect.objectContaining({
@@ -797,16 +801,16 @@ describe('TransactionsComponent', () => {
     );
     expect(component.isRuleModalOpen()).toBe(false);
 
-    // 2. Mode "1 seule règle mot-clé" vers la liste d'exclusion
+    // 2. Mode "1 seule règle mot-clé" vers intercompte
     component.openRuleModalForTransactions([component.filteredTransactions()[0]]);
-    component.ruleTargetAction.set('ignore');
+    component.ruleTargetAction.set('interaccount');
     component.ruleBuilderMode.set('single_keyword');
     component.singleKwPattern = 'épargne';
     component.singleKwMerchant = 'Transferts épargne';
 
     await component.submitRuleModal();
-    expect(addIgnoredTransferRulesBatch).toHaveBeenCalledTimes(2);
-    expect(addIgnoredTransferRulesBatch).toHaveBeenLastCalledWith([
+    expect(addInterAccountRulesBatch).toHaveBeenCalledTimes(2);
+    expect(addInterAccountRulesBatch).toHaveBeenLastCalledWith([
       {
         label: 'Transferts épargne',
         keyword: 'épargne',

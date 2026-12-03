@@ -25,7 +25,7 @@ export interface Transaction {
   merchantName?: string;
   /** Vrai si la catégorie a été forcée manuellement sur cette transaction isolée */
   manualOverride?: boolean;
-  /** Vrai si la transaction est ignorée par une règle de transfert source/destination */
+  /** Vrai si la transaction est marquée comme transaction intercompte par une règle source/destination ou mot-clé */
   ignoredTransfer?: boolean;
   /** ID Google Drive du fichier CSV archivé dans exports_bruts/ d'où provient la transaction */
   sourceFileId?: string;

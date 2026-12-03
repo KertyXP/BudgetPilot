@@ -115,11 +115,11 @@ export class BudgetStateService {
     this._transactions().filter((tx) => !tx.ignoredTransfer),
   );
 
-  readonly ignoredTransactions = computed(() =>
+  readonly interAccountTransactions = computed(() =>
     this._transactions().filter((tx) => Boolean(tx.ignoredTransfer)),
   );
 
-  readonly ignoredCount = computed(() => this.ignoredTransactions().length);
+  readonly interAccountCount = computed(() => this.interAccountTransactions().length);
 
   /** Nombre de transactions existantes auxquelles il manque `accountIban` ou `sourceFileId` */
   readonly legacyMetadataMissingCount = computed(
@@ -528,18 +528,18 @@ export class BudgetStateService {
   }
 
   /**
-   * Ajoute une règle de transfert/opération ignoré(e) (IBAN source/destination ou mot-clé)
+   * Ajoute une règle de transaction intercompte (IBAN source/destination ou mot-clé)
    * et réévalue toutes les transactions.
    */
-  async addIgnoredTransferRule(rule: Omit<IgnoredTransferRule, 'id'>): Promise<boolean> {
-    return this.addIgnoredTransferRulesBatch([rule]);
+  async addInterAccountRule(rule: Omit<IgnoredTransferRule, 'id'>): Promise<boolean> {
+    return this.addInterAccountRulesBatch([rule]);
   }
 
   /**
-   * Ajoute un lot de règles d'exclusion (transferts IBAN ou mots-clés) en une seule opération
+   * Ajoute un lot de règles intercompte (transferts IBAN ou mots-clés) en une seule opération
    * atomique et réévalue toutes les transactions sur Google Drive.
    */
-  async addIgnoredTransferRulesBatch(
+  async addInterAccountRulesBatch(
     rulesToAdd: Omit<IgnoredTransferRule, 'id'>[],
   ): Promise<boolean> {
     const validRules: IgnoredTransferRule[] = [];
@@ -571,8 +571,8 @@ export class BudgetStateService {
 
     const msg =
       validRules.length === 1
-        ? `Règle d’exclusion « ${validRules[0].label || validRules[0].keyword || validRules[0].source || validRules[0].destination} » enregistrée.`
-        : `${validRules.length} règles ajoutées à la liste d’exclusion.`;
+        ? `Règle intercompte « ${validRules[0].label || validRules[0].keyword || validRules[0].source || validRules[0].destination} » enregistrée.`
+        : `${validRules.length} règles intercompte ajoutées.`;
 
     return this.updateRulesAndRecategorize(updated, msg);
   }

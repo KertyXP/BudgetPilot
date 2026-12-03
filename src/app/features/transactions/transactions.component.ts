@@ -31,12 +31,13 @@ import {
   parseTransactionPreview,
 } from '../../models';
 
+export const INTERACCOUNT_CATEGORY_ID = 'interaccount';
+
 type ViewMode = 'list' | 'grouped';
 type SortMode = 'date_desc' | 'amount_desc' | 'name_asc';
 type RuleBuilderMode = 'batch' | 'single_keyword';
-type RuleTargetAction = 'categorize' | 'ignore';
+type RuleTargetAction = 'categorize' | 'interaccount';
 type IbanGroupModalMode = 'existing' | 'new';
-type IgnoredFilterMode = 'exclude' | 'include' | 'only';
 
 interface SelectedIbanPreview {
   iban: string;
@@ -82,21 +83,6 @@ interface CategoryTreeStatNode {
                   class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800 transition hover:bg-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:hover:bg-amber-900/70"
                 >
                   {{ state.uncategorizedCount() }} sans catégorie
-                </button>
-              }
-              @if (state.ignoredCount() > 0) {
-                <button
-                  type="button"
-                  (click)="toggleIgnoredTransfersView()"
-                  title="Afficher ou masquer les transferts ignorés"
-                  class="rounded-full px-2.5 py-0.5 text-xs font-medium transition"
-                  [class]="
-                    ignoredFilter() === 'only'
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
-                  "
-                >
-                  {{ state.ignoredCount() }} transfert(s) ignoré(s)
                 </button>
               }
             </div>
@@ -222,6 +208,35 @@ interface CategoryTreeStatNode {
                 "
               >
                 {{ attributeFilteredBase().length }}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              (click)="selectCategory(INTERACCOUNT_CATEGORY_ID)"
+              class="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition"
+              [class]="
+                selectedCategory() === INTERACCOUNT_CATEGORY_ID
+                  ? 'bg-sky-600 text-white shadow-xs'
+                  : 'bg-sky-50/80 text-sky-900 hover:bg-sky-100/80 dark:bg-sky-950/40 dark:text-sky-200 dark:hover:bg-sky-950/70'
+              "
+            >
+              <span class="flex min-w-0 items-center gap-2 font-semibold">
+                <span
+                  class="h-2.5 w-2.5 shrink-0 rounded-full"
+                  [class]="selectedCategory() === INTERACCOUNT_CATEGORY_ID ? 'bg-white' : 'bg-sky-500'"
+                ></span>
+                <span class="truncate">Intercomptes</span>
+              </span>
+              <span
+                class="rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums"
+                [class]="
+                  selectedCategory() === INTERACCOUNT_CATEGORY_ID
+                    ? 'bg-white/20 text-white'
+                    : 'bg-sky-200/80 text-sky-900 dark:bg-sky-900/80 dark:text-sky-200'
+                "
+              >
+                {{ interAccountStats().count }}
               </span>
             </button>
           </div>
@@ -408,13 +423,6 @@ interface CategoryTreeStatNode {
                       </span>
                     } @else if (searchText().trim()) {
                       <span> · filtrées par « {{ searchText().trim() }} »</span>
-                    }
-                    @if (ignoredFilter() === 'only') {
-                      <span class="font-medium text-indigo-600 dark:text-indigo-400">
-                        · Transferts ignorés uniquement
-                      </span>
-                    } @else if (ignoredFilter() === 'include' && state.ignoredCount() > 0) {
-                      <span> · transferts ignorés inclus</span>
                     }
                     @if (dateFrom() || dateTo()) {
                       <span>
@@ -641,17 +649,6 @@ interface CategoryTreeStatNode {
                     <span aria-hidden="true">×</span>
                   </button>
                 }
-                @if (ignoredFilter() !== 'exclude') {
-                  <button
-                    type="button"
-                    (click)="onIgnoredFilterChange('exclude')"
-                    title="Masquer à nouveau les transferts ignorés"
-                    class="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300"
-                  >
-                    {{ ignoredFilter() === 'only' ? 'Transferts ignorés uniquement' : 'Transferts ignorés inclus' }}
-                    <span aria-hidden="true">×</span>
-                  </button>
-                }
                 <button
                   type="button"
                   (click)="resetAdvancedFilters()"
@@ -662,7 +659,7 @@ interface CategoryTreeStatNode {
               </div>
             }
 
-            <!-- Panneau dépliable des filtres avancés (comptes, tags, montants, dates, transferts ignorés) -->
+            <!-- Panneau dépliable des filtres avancés (comptes, tags, montants, dates) -->
             @if (filtersExpanded()) {
               <div class="mt-3.5 space-y-3 border-t border-slate-100 pt-3.5 dark:border-slate-800">
                 <!-- Pastilles par compte bancaire (vérification fusion multi-CSV) -->
@@ -702,8 +699,8 @@ interface CategoryTreeStatNode {
                   </div>
                 }
 
-                <!-- Grille des filtres numériques, tags, dates et transferts ignorés -->
-                <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-6">
+                <!-- Grille des filtres numériques, tags et dates -->
+                <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-5">
                   @if (state.fileTags().length > 0) {
                     <div>
                       <label class="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400">
@@ -779,24 +776,6 @@ interface CategoryTreeStatNode {
                       class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                     />
                   </div>
-
-                  @if (state.ignoredCount() > 0 || ignoredFilter() !== 'exclude') {
-                    <div>
-                      <label class="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                        Transferts ignorés
-                      </label>
-                      <select
-                        [ngModel]="ignoredFilter()"
-                        (ngModelChange)="onIgnoredFilterChange($event)"
-                        aria-label="Filtre transferts ignorés"
-                        class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                      >
-                        <option value="exclude">Masquer ({{ state.ignoredCount() }})</option>
-                        <option value="include">Tout afficher</option>
-                        <option value="only">Ignorés uniquement ({{ state.ignoredCount() }})</option>
-                      </select>
-                    </div>
-                  }
                 </div>
 
                 @if (hasActiveAdvancedFilters() || searchText().trim()) {
@@ -956,7 +935,6 @@ interface CategoryTreeStatNode {
                         ? 'bg-indigo-50/70 dark:bg-indigo-950/30'
                         : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
                     "
-                    [class.opacity-60]="tx.ignoredTransfer"
                   >
                     <!-- Checkbox -->
                     <div class="pt-0.5">
@@ -1017,9 +995,9 @@ interface CategoryTreeStatNode {
                           }
                           @if (tx.ignoredTransfer) {
                             <span
-                              class="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200"
+                              class="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-950/70 dark:text-sky-300"
                             >
-                              Transfert ignoré
+                              Intercompte
                             </span>
                           }
                           @if (tx.manualOverride) {
@@ -1286,11 +1264,11 @@ interface CategoryTreeStatNode {
                             @if (group.iban) {
                               <button
                                 type="button"
-                                (click)="ignoreGroupTransfer(group)"
+                                (click)="markGroupAsInterAccount(group)"
                                 [disabled]="state.isSaving()"
-                                class="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                                class="rounded-lg border border-sky-200 bg-sky-50/70 px-2.5 py-1 text-[11px] font-medium text-sky-700 transition hover:bg-sky-100 disabled:opacity-50 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300 dark:hover:bg-sky-950"
                               >
-                                Ignorer transfert
+                                Marquer intercompte
                               </button>
                             }
                             <button
@@ -1310,10 +1288,7 @@ interface CategoryTreeStatNode {
                           <ul class="divide-y divide-slate-200/70 dark:divide-slate-700/60">
                             @for (tx of getSortedGroupTransactions(group); track tx.id) {
                               @let info = getPreviewInfo(tx, group.displayLabel);
-                              <li
-                                class="flex items-center gap-2.5 py-1.5 text-xs"
-                                [class.opacity-60]="tx.ignoredTransfer"
-                              >
+                              <li class="flex items-center gap-2.5 py-1.5 text-xs">
                                 <input
                                   type="checkbox"
                                   [checked]="isTxSelected(tx.id)"
@@ -1338,9 +1313,9 @@ interface CategoryTreeStatNode {
                                 </span>
                                 @if (tx.ignoredTransfer) {
                                   <span
-                                    class="shrink-0 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200"
+                                    class="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-950/70 dark:text-sky-300"
                                   >
-                                    Ignoré
+                                    Intercompte
                                   </span>
                                 }
                                 <button
@@ -1513,15 +1488,15 @@ interface CategoryTreeStatNode {
                     </button>
                     <button
                       type="button"
-                      (click)="ruleTargetAction.set('ignore')"
+                      (click)="ruleTargetAction.set('interaccount')"
                       class="rounded-lg px-3 py-1 text-xs font-semibold transition"
                       [class]="
-                        ruleTargetAction() === 'ignore'
-                          ? 'bg-amber-500 text-white shadow-xs'
+                        ruleTargetAction() === 'interaccount'
+                          ? 'bg-sky-600 text-white shadow-xs'
                           : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
                       "
                     >
-                      Ajouter à la liste d’exclusion
+                      Marquer comme intercompte
                     </button>
                   </div>
                 </div>
@@ -1539,12 +1514,12 @@ interface CategoryTreeStatNode {
                   </select>
                 } @else {
                   <div
-                    class="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/40 dark:text-amber-200"
+                    class="rounded-xl border border-sky-200 bg-sky-50/80 px-3.5 py-2.5 text-xs text-sky-900 dark:border-sky-900/70 dark:bg-sky-950/40 dark:text-sky-200"
                   >
-                    Les opérations correspondantes (présentes et futures) seront ajoutées à la
-                    <strong>liste d’exclusion</strong> : masquées du tableau de bord et par défaut
-                    dans l’écran Transactions, et gérables dans
-                    <strong>Paramètres → Transferts ignorés</strong>.
+                    Les opérations correspondantes (présentes et futures) seront classées comme
+                    <strong>transactions intercompte</strong> : affichées dans l’onglet
+                    <strong>Intercomptes</strong> du tableau de bord et dans Transactions, et
+                    gérables dans <strong>Configuration → Intercomptes</strong>.
                   </div>
                 }
               </div>
@@ -1786,10 +1761,10 @@ interface CategoryTreeStatNode {
               class="flex flex-col gap-3 border-t border-slate-100 bg-slate-50 px-6 py-4 dark:border-slate-800 dark:bg-slate-800/50 sm:flex-row sm:items-center sm:justify-between"
             >
               <p class="text-xs text-slate-600 dark:text-slate-300">
-                @if (ruleTargetAction() === 'ignore') {
+                @if (ruleTargetAction() === 'interaccount') {
                   <strong>{{ modalActionRuleCount() }}</strong> règle(s) →
-                  <span class="font-semibold text-amber-700 dark:text-amber-300">
-                    Liste d’exclusion (ignorer)
+                  <span class="font-semibold text-sky-700 dark:text-sky-300">
+                    Transactions intercompte
                   </span>
                 } @else if (modalCategoryId) {
                   <strong>{{ modalActionRuleCount() }}</strong> règle(s) →
@@ -1815,15 +1790,15 @@ interface CategoryTreeStatNode {
                   [disabled]="!canSubmitRuleModal() || state.isSaving()"
                   class="rounded-xl px-5 py-2 text-xs font-semibold text-white shadow-xs transition disabled:cursor-not-allowed disabled:opacity-50"
                   [class]="
-                    ruleTargetAction() === 'ignore'
-                      ? 'bg-amber-600 hover:bg-amber-500'
+                    ruleTargetAction() === 'interaccount'
+                      ? 'bg-sky-600 hover:bg-sky-500'
                       : 'bg-indigo-600 hover:bg-indigo-500'
                   "
                 >
                   @if (state.isSaving()) {
                     Enregistrement…
-                  } @else if (ruleTargetAction() === 'ignore') {
-                    Ignorer ({{ modalActionRuleCount() }} règle(s))
+                  } @else if (ruleTargetAction() === 'interaccount') {
+                    Marquer intercompte ({{ modalActionRuleCount() }} règle(s))
                   } @else {
                     Enregistrer {{ modalActionRuleCount() }} règle(s)
                   }
@@ -2272,6 +2247,7 @@ export class TransactionsComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
   readonly UNCATEGORIZED_ID = UNCATEGORIZED_ID;
+  readonly INTERACCOUNT_CATEGORY_ID = INTERACCOUNT_CATEGORY_ID;
   readonly colorPalette = CATEGORY_COLOR_PALETTE;
 
   // Navigation / filtres catégories
@@ -2299,7 +2275,6 @@ export class TransactionsComponent implements OnInit {
   readonly maxAmount = signal<string | number | null>(null);
   readonly dateFrom = signal<string | null>(null);
   readonly dateTo = signal<string | null>(null);
-  readonly ignoredFilter = signal<IgnoredFilterMode>('exclude');
   readonly filtersExpanded = signal<boolean>(false);
   readonly viewMode = signal<ViewMode>('list');
   readonly sortMode = signal<SortMode>('date_desc');
@@ -2337,21 +2312,10 @@ export class TransactionsComponent implements OnInit {
   ngOnInit(): void {
     const params = this.route.snapshot.queryParamMap;
     const catParam = params.get('category');
-    const ignoredParam = params.get('ignored');
     let hasAdvancedParam = false;
-
-    if (ignoredParam === 'only') {
-      this.ignoredFilter.set('only');
-      hasAdvancedParam = true;
-    } else if (ignoredParam === '1' || ignoredParam === 'true' || ignoredParam === 'include') {
-      this.ignoredFilter.set('include');
-      hasAdvancedParam = true;
-    }
 
     if (catParam) {
       this.selectedCategory.set(catParam);
-    } else if (this.ignoredFilter() === 'only') {
-      this.selectedCategory.set('all');
     } else if (this.state.uncategorizedCount() > 0) {
       this.selectedCategory.set(UNCATEGORIZED_ID);
     } else {
@@ -2404,18 +2368,8 @@ export class TransactionsComponent implements OnInit {
     }
   }
 
-  /** Base des transactions selon le filtre des transferts ignorés */
-  readonly baseTransactions = computed<Transaction[]>(() => {
-    switch (this.ignoredFilter()) {
-      case 'only':
-        return this.state.ignoredTransactions();
-      case 'include':
-        return this.state.transactions();
-      case 'exclude':
-      default:
-        return this.state.activeTransactions();
-    }
-  });
+  /** Toutes les transactions (y compris les transactions intercompte) */
+  readonly baseTransactions = computed<Transaction[]>(() => this.state.transactions());
 
   /** Répartition par compte (IBAN de compte / tag) pour le filtrage rapide */
   readonly accountSummaryPills = computed(() => {
@@ -2446,7 +2400,7 @@ export class TransactionsComponent implements OnInit {
     return Array.from(map.values()).sort((a, b) => b.count - a.count);
   });
 
-  /** Transactions filtrées par les filtres avancés (compte, tag, montants, période, transferts ignorés) */
+  /** Transactions filtrées par les filtres avancés (compte, tag, montants, période) */
   readonly attributeFilteredBase = computed<Transaction[]>(() => {
     const accountFilter = this.selectedAccountIban();
     const fileTagFilter = this.selectedFileTag();
@@ -2486,7 +2440,6 @@ export class TransactionsComponent implements OnInit {
     if (this.parseOptionalNumber(this.maxAmount()) !== null) count++;
     if (this.dateFrom()) count++;
     if (this.dateTo()) count++;
-    if (this.ignoredFilter() !== 'exclude') count++;
     return count;
   });
 
@@ -2519,12 +2472,20 @@ export class TransactionsComponent implements OnInit {
     return { count: list.length, net };
   });
 
-  /** Arbre récursif enrichi des compteurs & totaux cumulés par catégorie */
+  /** Statistiques des transactions intercompte (dans le périmètre filtré) */
+  readonly interAccountStats = computed(() => {
+    const list = this.attributeFilteredBase().filter((tx) => Boolean(tx.ignoredTransfer));
+    const net = list.reduce((s, tx) => s + tx.amount, 0);
+    return { count: list.length, net };
+  });
+
+  /** Arbre récursif enrichi des compteurs & totaux cumulés par catégorie (hors intercompte) */
   readonly categoryTreeStats = computed<CategoryTreeStatNode[]>(() => {
     const txs = this.attributeFilteredBase();
     const countsById = new Map<string, { count: number; net: number; absTotal: number }>();
 
     for (const tx of txs) {
+      if (tx.ignoredTransfer) continue;
       const cid = tx.categoryId;
       if (!cid || cid === UNCATEGORIZED_ID) continue;
       const entry = countsById.get(cid);
@@ -2583,6 +2544,9 @@ export class TransactionsComponent implements OnInit {
     if (cat === UNCATEGORIZED_ID) {
       return { label: 'Sans catégorie', color: '#f59e0b' };
     }
+    if (cat === INTERACCOUNT_CATEGORY_ID) {
+      return { label: 'Transactions intercompte', color: '#0284c7' };
+    }
     if (cat === 'all') {
       return { label: 'Toutes les catégories', color: '#6366f1' };
     }
@@ -2597,6 +2561,9 @@ export class TransactionsComponent implements OnInit {
     const cat = this.selectedCategory();
     const scopedBase = this.attributeFilteredBase();
     if (cat === 'all') return scopedBase;
+    if (cat === INTERACCOUNT_CATEGORY_ID) {
+      return scopedBase.filter((tx) => Boolean(tx.ignoredTransfer));
+    }
 
     const categories = this.state.rules().categories;
     const validIds = new Set(categories.map((c) => c.id));
@@ -2606,7 +2573,9 @@ export class TransactionsComponent implements OnInit {
     }
 
     const allowed = getCategoryAndDescendantIds(cat, categories);
-    return scopedBase.filter((tx) => Boolean(tx.categoryId && allowed.has(tx.categoryId)));
+    return scopedBase.filter(
+      (tx) => !tx.ignoredTransfer && Boolean(tx.categoryId && allowed.has(tx.categoryId)),
+    );
   });
 
   /** Nombre de correspondances de la recherche sur TOUTES les catégories (dans le périmètre filtré) */
@@ -2990,9 +2959,6 @@ export class TransactionsComponent implements OnInit {
 
   // --- Navigation catégories ---
   selectCategory(categoryId: string): void {
-    if (categoryId === UNCATEGORIZED_ID && this.ignoredFilter() === 'only') {
-      this.ignoredFilter.set('exclude');
-    }
     this.selectedCategory.set(categoryId);
     this.searchAllCategories.set(false);
     this.pageSize.set(50);
@@ -3100,24 +3066,6 @@ export class TransactionsComponent implements OnInit {
     this.lastClickedTxIndex = null;
   }
 
-  onIgnoredFilterChange(mode: IgnoredFilterMode): void {
-    this.ignoredFilter.set(mode);
-    if (mode === 'only' && this.selectedCategory() === UNCATEGORIZED_ID) {
-      this.selectedCategory.set('all');
-    }
-    this.pageSize.set(50);
-    this.lastClickedTxIndex = null;
-  }
-
-  toggleIgnoredTransfersView(): void {
-    if (this.ignoredFilter() === 'only') {
-      this.onIgnoredFilterChange('exclude');
-    } else {
-      this.onIgnoredFilterChange('only');
-      this.filtersExpanded.set(true);
-    }
-  }
-
   resetAdvancedFilters(): void {
     this.selectedAccountIban.set('all');
     this.selectedFileTag.set('all');
@@ -3125,7 +3073,6 @@ export class TransactionsComponent implements OnInit {
     this.maxAmount.set(null);
     this.dateFrom.set(null);
     this.dateTo.set(null);
-    this.ignoredFilter.set('exclude');
     this.pageSize.set(50);
     this.lastClickedTxIndex = null;
   }
@@ -3305,15 +3252,15 @@ export class TransactionsComponent implements OnInit {
     }
   }
 
-  async ignoreGroupTransfer(group: ParetoGroup): Promise<void> {
+  async markGroupAsInterAccount(group: ParetoGroup): Promise<void> {
     if (!group.iban) return;
     const source = group.sampleAccountIban;
     const msg = source
-      ? `Ignorer tous les transferts bidirectionnels entre ${source} et ${group.iban} (${group.displayLabel}) ?`
-      : `Ignorer tous les transferts impliquant le compte ${group.iban} (${group.displayLabel}) ?`;
+      ? `Marquer comme intercompte tous les transferts bidirectionnels entre ${source} et ${group.iban} (${group.displayLabel}) ?`
+      : `Marquer comme intercompte tous les transferts impliquant le compte ${group.iban} (${group.displayLabel}) ?`;
     if (!window.confirm(msg)) return;
 
-    const ok = await this.state.addIgnoredTransferRule({
+    const ok = await this.state.addInterAccountRule({
       label: group.suggestedMerchant || group.displayLabel,
       source,
       destination: group.iban,
@@ -3428,6 +3375,7 @@ export class TransactionsComponent implements OnInit {
     if (
       currentCat !== 'all' &&
       currentCat !== UNCATEGORIZED_ID &&
+      currentCat !== INTERACCOUNT_CATEGORY_ID &&
       this.state.categoryMap().has(currentCat)
     ) {
       this.modalCategoryId = currentCat;
@@ -3578,8 +3526,8 @@ export class TransactionsComponent implements OnInit {
     if (entries.length === 0) return;
 
     let ok: boolean;
-    if (this.ruleTargetAction() === 'ignore') {
-      const ignoreRules: Omit<IgnoredTransferRule, 'id'>[] = entries.map((entry) =>
+    if (this.ruleTargetAction() === 'interaccount') {
+      const interAccountRules: Omit<IgnoredTransferRule, 'id'>[] = entries.map((entry) =>
         entry.ruleType === 'iban'
           ? {
               label: entry.merchant || entry.pattern,
@@ -3594,7 +3542,7 @@ export class TransactionsComponent implements OnInit {
               enabled: true,
             },
       );
-      ok = await this.state.addIgnoredTransferRulesBatch(ignoreRules);
+      ok = await this.state.addInterAccountRulesBatch(interAccountRules);
     } else {
       const clearOverrideIds = this.clearManualOverridesOnSave
         ? this.modalSourceTransactions()

@@ -188,12 +188,19 @@ export class CategorizationEngineService {
   }
 
   /**
-   * Vrai si la transaction correspond à au moins une règle de transfert ignoré active.
+   * Vrai si la transaction correspond à au moins une règle intercompte active.
    */
   isIgnoredTransfer(tx: Transaction, rules: RulesConfig): boolean {
-    const ignoredRules = rules.ignoredTransferRules ?? [];
-    if (ignoredRules.length === 0) return false;
-    return ignoredRules.some((rule) => this.matchesIgnoredTransferRule(tx, rule));
+    return this.findMatchingInterAccountRule(tx, rules) !== null;
+  }
+
+  /**
+   * Retourne la première règle intercompte active correspondant à la transaction, ou `null`.
+   */
+  findMatchingInterAccountRule(tx: Transaction, rules: RulesConfig): IgnoredTransferRule | null {
+    const interAccountRules = rules.ignoredTransferRules ?? [];
+    if (interAccountRules.length === 0) return null;
+    return interAccountRules.find((rule) => this.matchesIgnoredTransferRule(tx, rule)) ?? null;
   }
 
   /**

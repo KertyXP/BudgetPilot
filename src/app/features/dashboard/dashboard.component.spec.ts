@@ -114,7 +114,8 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
     const mockState = {
       transactions: activeTransactions.asReadonly(),
       activeTransactions: activeTransactions.asReadonly(),
-      ignoredCount: signal(0).asReadonly(),
+      interAccountTransactions: signal<Transaction[]>([]).asReadonly(),
+      interAccountCount: signal(0).asReadonly(),
       rules: rules.asReadonly(),
       categoryMap,
       getIbanGroupForIban: (iban?: string | null): IbanGroup | null => {
@@ -238,7 +239,8 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
     const mockState = {
       transactions: activeTransactions.asReadonly(),
       activeTransactions: activeTransactions.asReadonly(),
-      ignoredCount: signal(0).asReadonly(),
+      interAccountTransactions: signal<Transaction[]>([]).asReadonly(),
+      interAccountCount: signal(0).asReadonly(),
       rules: rules.asReadonly(),
       categoryMap,
       getIbanGroupForIban: (iban?: string | null): IbanGroup | null => {
@@ -277,5 +279,164 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
         ibanGroupCount: 2,
       },
     ]);
+  });
+
+  it('gère les 3 onglets du tableau de bord (Dépenses, Rentrées, Intercomptes) et leurs filtres dédiés', () => {
+    const rules = signal<RulesConfig>({
+      ...createDefaultRulesConfig(),
+      ignoredTransferRules: [
+        {
+          id: 'ign_epargne',
+          label: 'Compte épargne',
+          destination: 'BE99000000000099',
+          bidirectional: true,
+          enabled: true,
+        },
+      ],
+    });
+
+    const allTransactions = signal<Transaction[]>([
+      {
+        id: 'exp_1',
+        date: '2026-04-10',
+        amount: -120,
+        currency: 'EUR',
+        counterpartyName: 'DELHAIZE',
+        merchantName: 'Delhaize',
+        details: 'Courses',
+        categoryId: 'alimentation-courses',
+      },
+      {
+        id: 'inc_1',
+        date: '2026-04-01',
+        amount: 3000,
+        currency: 'EUR',
+        counterpartyName: 'EMPLOYEUR SA',
+        merchantName: 'Employeur SA',
+        details: 'Salaire avril',
+        categoryId: 'revenus-salaire',
+      },
+      {
+        id: 'inc_2',
+        date: '2026-04-15',
+        amount: 200,
+        currency: 'EUR',
+        counterpartyName: 'MUTUELLE',
+        merchantName: 'Mutuelle',
+        details: 'Remboursement soins',
+        categoryId: 'revenus-remboursements',
+      },
+      {
+        id: 'ic_out',
+        date: '2026-04-05',
+        amount: -500,
+        currency: 'EUR',
+        accountIban: 'BE10000000000001',
+        counterpartyIban: 'BE99000000000099',
+        counterpartyName: 'EPARGNE PERSO',
+        details: 'Virement vers épargne',
+        ignoredTransfer: true,
+      },
+      {
+        id: 'ic_in',
+        date: '2026-04-20',
+        amount: 150,
+        currency: 'EUR',
+        accountIban: 'BE10000000000001',
+        counterpartyIban: 'BE99000000000099',
+        counterpartyName: 'EPARGNE PERSO',
+        details: 'Retour depuis épargne',
+        ignoredTransfer: true,
+      },
+    ]);
+
+    const activeTransactions = computed(() =>
+      allTransactions().filter((tx) => !tx.ignoredTransfer),
+    );
+    const interAccountTransactions = computed(() =>
+      allTransactions().filter((tx) => Boolean(tx.ignoredTransfer)),
+    );
+
+    const categoryMap = computed(() => {
+      const map = new Map<string, Category>();
+      for (const c of rules().categories) map.set(c.id, c);
+      return map;
+    });
+
+    const mockState = {
+      transactions: allTransactions.asReadonly(),
+      activeTransactions,
+      interAccountTransactions,
+      interAccountCount: computed(() => interAccountTransactions().length),
+      rules: rules.asReadonly(),
+      categoryMap,
+      getIbanGroupForIban: () => null,
+      getTransactionFileTag: () => null,
+      getCategoryFullLabel: (id?: string, fallback = 'Non catégorisé') =>
+        getCategoryFullLabel(id, categoryMap(), fallback),
+      getCategoryColor: (id?: string, fallback = '#94a3b8') =>
+        getCategoryEffectiveColor(id, categoryMap(), fallback),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: BudgetStateService, useValue: mockState },
+        { provide: ThemeService, useValue: { isDark: signal(false).asReadonly() } },
+      ],
+    });
+
+    const component = TestBed.runInInjectionContext(() => new DashboardComponent());
+    component.periodMode.set('all');
+
+    // Onglet par défaut : Dépenses
+    expect(component.activeTab()).toBe('expenses');
+    expect(component.kpis().expenses).toBe(120);
+    expect(component.kpis().income).toBe(3200);
+    expect(component.expenseSlices().map((s) => s.categoryId)).toEqual(['alimentation-boissons']);
+
+    // Onglet Rentrées
+    component.switchTab('income');
+    expect(component.activeTab()).toBe('income');
+    expect(component.incomeKpis().income).toBe(3200);
+    expect(component.incomeKpis().count).toBe(2);
+    expect(component.incomeKpis().avgPerTx).toBe(1600);
+    expect(component.incomeSlices().map((s) => ({ id: s.categoryId, total: s.total }))).toEqual([
+      { id: 'revenus', total: 3200 },
+    ]);
+    expect(component.topIncomeSources().map((m) => ({ name: m.name, total: m.total }))).toEqual([
+      { name: 'Employeur SA', total: 3000 },
+      { name: 'Mutuelle', total: 200 },
+    ]);
+
+    // Filtrage sur une sous-catégorie de rentrées
+    component.selectedCategoryId.set('revenus');
+    expect(component.activeIncomeSubcategoryBreakdown().map((s) => s.categoryId)).toEqual([
+      'revenus-salaire',
+      'revenus-remboursements',
+    ]);
+    component.toggleCategorySlice('revenus-remboursements');
+    expect(component.incomeKpis().income).toBe(200);
+
+    // Bascule vers Intercomptes -> réinitialise le filtre catégorie et expose les flux intercompte
+    component.switchTab('interaccount');
+    expect(component.selectedCategoryId()).toBeNull();
+    expect(component.interAccountKpis().inflows).toBe(150);
+    expect(component.interAccountKpis().outflows).toBe(500);
+    expect(component.interAccountKpis().net).toBe(-350);
+    expect(component.interAccountKpis().count).toBe(2);
+    expect(component.interAccountSlices()).toEqual([
+      expect.objectContaining({
+        name: 'Compte épargne',
+        totalVolume: 650,
+        inflows: 150,
+        outflows: 500,
+        count: 2,
+      }),
+    ]);
+
+    component.toggleInterAccountSlice('Compte épargne');
+    expect(component.selectedInterAccountGroup()).toBe('Compte épargne');
+    expect(component.filteredInterAccountTransactions()).toHaveLength(2);
   });
 });

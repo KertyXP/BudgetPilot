@@ -29,15 +29,18 @@ export interface IgnoredTransferRule {
   source?: string;
   /** IBAN ou nom du compte destination (vide = n'importe quelle destination) */
   destination?: string;
-  /** Si vrai, ignore aussi les transferts dans le sens inverse (destination → source) */
+  /** Si vrai, détecte aussi les transferts intercompte dans le sens inverse (destination → source) */
   bidirectional?: boolean;
-  /** Mot-clé ou regex optionnel permettant d'ignorer des opérations sans IBAN (ex: paiements carte) */
+  /** Mot-clé ou regex optionnel permettant d'identifier des opérations intercompte sans IBAN */
   keyword?: string;
   /** Indique si `keyword` doit être interprété comme une expression régulière */
   isRegex?: boolean;
   /** Permet d'activer ou désactiver temporairement la règle (défaut : true) */
   enabled?: boolean;
 }
+
+/** Alias sémantique pour une règle de transaction intercompte (compatibilité JSON conservée sur `ignoredTransferRules`) */
+export type InterAccountRule = IgnoredTransferRule;
 
 export interface FileTag {
   id: string;
