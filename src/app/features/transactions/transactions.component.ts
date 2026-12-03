@@ -3,6 +3,7 @@ import { CurrencyPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { BudgetStateService } from '../../core/services/budget-state.service';
+import { TransactionDetailModalComponent } from '../../shared/components/transaction-detail-modal.component';
 import {
   Transaction,
   UNCATEGORIZED_ID,
@@ -13,7 +14,7 @@ import {
 @Component({
   selector: 'app-transactions',
   standalone: true,
-  imports: [CurrencyPipe, FormsModule],
+  imports: [CurrencyPipe, FormsModule, TransactionDetailModalComponent],
   template: `
     <div class="space-y-5">
       <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
@@ -223,6 +224,16 @@ import {
                       <span class="truncate text-sm font-semibold text-slate-900 dark:text-white">
                         {{ tx.merchantName || tx.counterpartyName }}
                       </span>
+                      @if (state.getIbanGroupForIban(tx.counterpartyIban); as ibanGroup) {
+                        <button
+                          type="button"
+                          (click)="searchText.set(ibanGroup.name); pageSize.set(50)"
+                          [title]="'Groupe IBAN (' + ibanGroup.ibans.length + ' IBAN) — cliquer pour filtrer'"
+                          class="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700 ring-1 ring-teal-200/80 transition hover:bg-teal-100 dark:bg-teal-950/70 dark:text-teal-300 dark:ring-teal-800/80"
+                        >
+                          {{ ibanGroup.name }} · {{ ibanGroup.ibans.length }} IBAN
+                        </button>
+                      }
                       @if (state.getTransactionFileTag(tx); as fileTag) {
                         <span
                           class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-semibold"
@@ -308,6 +319,24 @@ import {
                           Auto
                         </button>
                       }
+
+                      <button
+                        type="button"
+                        (click)="detailTransaction.set(tx)"
+                        title="Voir tous les détails de la transaction"
+                        [attr.aria-label]="'Voir les détails de ' + (tx.merchantName || tx.counterpartyName)"
+                        class="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                      >
+                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                          <path
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"
+                          />
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                        <span class="hidden sm:inline">Détails</span>
+                      </button>
                     </div>
 
                     <p
@@ -339,6 +368,11 @@ import {
           }
         </div>
       }
+
+      <app-transaction-detail-modal
+        [transaction]="detailTransaction()"
+        (closed)="detailTransaction.set(null)"
+      />
     </div>
   `,
 })
@@ -346,6 +380,8 @@ export class TransactionsComponent implements OnInit {
   readonly state = inject(BudgetStateService);
   private readonly route = inject(ActivatedRoute);
   readonly UNCATEGORIZED_ID = UNCATEGORIZED_ID;
+
+  readonly detailTransaction = signal<Transaction | null>(null);
 
   readonly searchText = signal('');
   readonly selectedCategory = signal<string>('all');
@@ -475,8 +511,10 @@ export class TransactionsComponent implements OnInit {
         if (max !== null && tx.amount > max) return false;
 
         if (query) {
+          const ibanGroup = this.state.getIbanGroupForIban(tx.counterpartyIban);
           const hay = [
             tx.merchantName ?? '',
+            ibanGroup?.name ?? '',
             tx.counterpartyName ?? '',
             tx.details ?? '',
             tx.accountIban ?? '',

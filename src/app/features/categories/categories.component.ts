@@ -13,11 +13,13 @@ import {
   toCleanMerchantName,
 } from '../../core/services/categorization-engine.service';
 import { ToastService } from '../../core/services/toast.service';
+import { TransactionDetailModalComponent } from '../../shared/components/transaction-detail-modal.component';
 import {
   CATEGORY_COLOR_PALETTE,
   Category,
   CategoryTreeNode,
   FileTag,
+  IbanGroup,
   Transaction,
   TransactionPreviewInfo,
   UNCATEGORIZED_ID,
@@ -31,6 +33,14 @@ import {
 type ViewMode = 'list' | 'grouped';
 type SortMode = 'date_desc' | 'amount_desc' | 'name_asc';
 type RuleBuilderMode = 'batch' | 'single_keyword';
+type IbanGroupModalMode = 'existing' | 'new';
+
+interface SelectedIbanPreview {
+  iban: string;
+  label: string;
+  txCount: number;
+  currentGroup: IbanGroup | null;
+}
 
 interface CategoryTreeStatNode {
   category: Category;
@@ -44,7 +54,14 @@ interface CategoryTreeStatNode {
 @Component({
   selector: 'app-categories',
   standalone: true,
-  imports: [CurrencyPipe, DecimalPipe, NgTemplateOutlet, FormsModule, RouterLink],
+  imports: [
+    CurrencyPipe,
+    DecimalPipe,
+    NgTemplateOutlet,
+    FormsModule,
+    RouterLink,
+    TransactionDetailModalComponent,
+  ],
   template: `
     <div class="space-y-5">
       <!-- En-tête global + progression de catégorisation -->
@@ -535,6 +552,19 @@ interface CategoryTreeStatNode {
                   </span>
                   <button
                     type="button"
+                    (click)="openIbanGroupModal()"
+                    [disabled]="selectionSummary().ibanCount === 0 || state.isSaving()"
+                    [title]="
+                      selectionSummary().ibanCount === 0
+                        ? 'Sélectionnez au moins une transaction avec un IBAN'
+                        : 'Regrouper les IBAN sélectionnés sous un même commerçant'
+                    "
+                    class="rounded-lg border border-teal-200 bg-teal-50 px-3 py-1 font-semibold text-teal-800 transition hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300 dark:hover:bg-teal-950"
+                  >
+                    Grouper IBAN ({{ selectionSummary().ibanCount }})
+                  </button>
+                  <button
+                    type="button"
                     (click)="openRuleModal()"
                     class="rounded-lg bg-indigo-600 px-3 py-1 font-semibold text-white transition hover:bg-indigo-500"
                   >
@@ -653,6 +683,19 @@ interface CategoryTreeStatNode {
                             >
                               {{ formatIbanShort(tx.counterpartyIban) }}
                             </button>
+                            @if (state.getIbanGroupForIban(tx.counterpartyIban); as ibanGroup) {
+                              <button
+                                type="button"
+                                (click)="searchByIbanGroup(ibanGroup)"
+                                [title]="'Groupe IBAN (' + ibanGroup.ibans.length + ' IBAN) — cliquer pour filtrer'"
+                                class="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700 ring-1 ring-teal-200/80 transition hover:bg-teal-100 dark:bg-teal-950/70 dark:text-teal-300 dark:ring-teal-800/80 dark:hover:bg-teal-900/70"
+                              >
+                                <svg class="h-2.5 w-2.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                                  <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244" />
+                                </svg>
+                                {{ ibanGroup.name }}
+                              </button>
+                            }
                           }
                           @if (state.getTransactionFileTag(tx); as fileTag) {
                             <span
@@ -719,6 +762,28 @@ interface CategoryTreeStatNode {
                               <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
                             }
                           </select>
+
+                          <button
+                            type="button"
+                            (click)="openTransactionDetail(tx)"
+                            title="Voir tous les détails de la transaction"
+                            [attr.aria-label]="'Voir les détails de ' + (tx.merchantName || tx.counterpartyName)"
+                            class="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                          >
+                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9">
+                              <path
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"
+                              />
+                              <path
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                              />
+                            </svg>
+                            <span class="hidden sm:inline">Détails</span>
+                          </button>
 
                           <button
                             type="button"
@@ -806,12 +871,20 @@ interface CategoryTreeStatNode {
                             <span
                               class="rounded-full px-2 py-0.5 text-[10px] font-semibold"
                               [class]="
-                                group.groupType === 'iban'
-                                  ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300'
-                                  : 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300'
+                                group.groupType === 'iban_group'
+                                  ? 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300'
+                                  : group.groupType === 'iban'
+                                    ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300'
+                                    : 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300'
                               "
                             >
-                              {{ group.groupType === 'iban' ? 'IBAN' : 'Motif / Carte' }}
+                              @if (group.groupType === 'iban_group') {
+                                Groupe · {{ group.ibans?.length || 1 }} IBAN
+                              } @else if (group.groupType === 'iban') {
+                                IBAN
+                              } @else {
+                                Motif / Carte
+                              }
                             </span>
                             <h3 class="truncate text-sm font-bold text-slate-900 dark:text-white">
                               {{ group.displayLabel }}
@@ -822,6 +895,19 @@ interface CategoryTreeStatNode {
                               >
                                 {{ group.iban }}
                               </code>
+                            } @else if (group.ibans && group.ibans.length > 0) {
+                              @for (gIban of group.ibans.slice(0, 3); track gIban) {
+                                <code
+                                  class="rounded bg-teal-50/80 px-1.5 py-0.5 font-mono text-[10px] text-teal-800 dark:bg-teal-950/60 dark:text-teal-300"
+                                >
+                                  {{ formatIbanShort(gIban) }}
+                                </code>
+                              }
+                              @if (group.ibans.length > 3) {
+                                <span class="text-[10px] font-semibold text-teal-700 dark:text-teal-400">
+                                  +{{ group.ibans.length - 3 }}
+                                </span>
+                              }
                             }
                             @for (fileTag of getGroupFileTags(group); track fileTag.id) {
                               <span
@@ -867,6 +953,24 @@ interface CategoryTreeStatNode {
                             >
                               Créer règle
                             </button>
+                            @if (group.groupType === 'iban') {
+                              <button
+                                type="button"
+                                (click)="openIbanGroupModalForTransactions(group.transactions)"
+                                [disabled]="state.isSaving()"
+                                class="rounded-lg bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-700 transition hover:bg-teal-100 disabled:opacity-50 dark:bg-teal-950/70 dark:text-teal-300 dark:hover:bg-teal-950"
+                              >
+                                Grouper IBAN
+                              </button>
+                            } @else if (group.groupType === 'iban_group') {
+                              <a
+                                routerLink="/rules"
+                                [queryParams]="{ tab: 'groups' }"
+                                class="rounded-lg bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-700 transition hover:bg-teal-100 dark:bg-teal-950/70 dark:text-teal-300 dark:hover:bg-teal-950"
+                              >
+                                Gérer groupe
+                              </a>
+                            }
                             @if (group.iban) {
                               <button
                                 type="button"
@@ -917,6 +1021,14 @@ interface CategoryTreeStatNode {
                                 <span class="min-w-0 flex-1 truncate text-slate-700 dark:text-slate-200">
                                   {{ info.communication || info.extra || tx.counterpartyName || tx.details }}
                                 </span>
+                                <button
+                                  type="button"
+                                  (click)="openTransactionDetail(tx)"
+                                  title="Voir tous les détails de la transaction"
+                                  class="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-slate-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-indigo-400"
+                                >
+                                  Détails
+                                </button>
                               </li>
                             }
                           </ul>
@@ -981,6 +1093,21 @@ interface CategoryTreeStatNode {
                   </button>
                 }
               </div>
+
+              <!-- Action : Grouper les IBAN sélectionnés -->
+              <button
+                type="button"
+                (click)="openIbanGroupModal()"
+                [disabled]="selectionSummary().ibanCount === 0 || state.isSaving()"
+                [title]="
+                  selectionSummary().ibanCount === 0
+                    ? 'Sélectionnez au moins une transaction avec un IBAN'
+                    : 'Regrouper les IBAN sélectionnés sous un même commerçant'
+                "
+                class="rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-800 shadow-xs transition hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300 dark:hover:bg-teal-950"
+              >
+                Grouper IBAN ({{ selectionSummary().ibanCount }})
+              </button>
 
               <!-- CTA principal : Créer un jeu de règles -->
               <button
@@ -1542,6 +1669,223 @@ interface CategoryTreeStatNode {
           </form>
         </div>
       }
+
+      <!-- PETITE POPUP : GROUPER DES IBAN (choisir un groupe existant ou en créer un nouveau) -->
+      @if (isIbanGroupModalOpen()) {
+        <div
+          class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          (click)="closeIbanGroupModal()"
+        >
+          <form
+            (ngSubmit)="submitIbanGroupModal()"
+            (click)="$event.stopPropagation()"
+            class="flex max-h-[88vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+          >
+            <!-- En-tête -->
+            <div
+              class="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800"
+            >
+              <div>
+                <h2 class="text-base font-bold text-slate-900 dark:text-white">
+                  Grouper des IBAN
+                </h2>
+                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  Regroupez plusieurs IBAN d’un même commerçant (ex. un restaurant qui a changé de
+                  compte) pour cumuler facilement vos dépenses.
+                </p>
+              </div>
+              <button
+                type="button"
+                (click)="closeIbanGroupModal()"
+                aria-label="Fermer"
+                class="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <!-- Corps scrollable -->
+            <div class="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+              <!-- IBAN sélectionnés -->
+              <div class="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+                <p class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  {{ ibanGroupModalPreview().length }} IBAN à regrouper
+                </p>
+                <ul class="max-h-28 space-y-1.5 overflow-y-auto pr-1 text-xs">
+                  @for (item of ibanGroupModalPreview(); track item.iban) {
+                    <li class="flex items-center justify-between gap-2">
+                      <div class="min-w-0">
+                        <span class="block truncate font-semibold text-slate-800 dark:text-slate-100">
+                          {{ item.label }}
+                        </span>
+                        <span class="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                          {{ formatIbanShort(item.iban) }}
+                        </span>
+                      </div>
+                      <div class="flex shrink-0 items-center gap-1.5">
+                        @if (item.currentGroup) {
+                          <span
+                            class="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-semibold text-teal-800 dark:bg-teal-950 dark:text-teal-300"
+                          >
+                            {{ item.currentGroup.name }}
+                          </span>
+                        }
+                        <span class="text-[10px] text-slate-400">({{ item.txCount }}×)</span>
+                      </div>
+                    </li>
+                  }
+                </ul>
+                @if (ibanGroupModalNoIbanCount() > 0) {
+                  <p class="mt-2 border-t border-slate-200/70 pt-1.5 text-[11px] text-amber-700 dark:border-slate-700 dark:text-amber-300">
+                    {{ ibanGroupModalNoIbanCount() }} opération(s) sans IBAN ignorée(s).
+                  </p>
+                }
+              </div>
+
+              <!-- Option 1 : Choisir un groupe existant -->
+              @if (state.ibanGroups().length > 0) {
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      Groupe existant ({{ state.ibanGroups().length }})
+                    </span>
+                    <a
+                      routerLink="/rules"
+                      [queryParams]="{ tab: 'groups' }"
+                      (click)="closeIbanGroupModal()"
+                      class="text-[11px] font-medium text-teal-700 hover:underline dark:text-teal-400"
+                    >
+                      Gérer →
+                    </a>
+                  </div>
+
+                  @if (state.ibanGroups().length > 5) {
+                    <input
+                      type="search"
+                      name="ibanGroupSearch"
+                      [ngModel]="ibanGroupSearchText()"
+                      (ngModelChange)="ibanGroupSearchText.set($event)"
+                      placeholder="Filtrer les groupes…"
+                      class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                    />
+                  }
+
+                  <div class="max-h-40 space-y-1.5 overflow-y-auto pr-0.5">
+                    @for (grp of filteredExistingIbanGroups(); track grp.id) {
+                      @let isPicked = ibanGroupModalMode() === 'existing' && selectedIbanGroupId() === grp.id;
+                      <button
+                        type="button"
+                        (click)="selectExistingIbanGroup(grp.id)"
+                        class="flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition"
+                        [class]="
+                          isPicked
+                            ? 'border-teal-500 bg-teal-50/80 text-teal-900 ring-1 ring-teal-500/40 dark:border-teal-500 dark:bg-teal-950/60 dark:text-teal-100'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800'
+                        "
+                      >
+                        <span class="flex min-w-0 items-center gap-2">
+                          <span
+                            class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border"
+                            [class]="
+                              isPicked
+                                ? 'border-teal-600 bg-teal-600 text-white'
+                                : 'border-slate-300 dark:border-slate-600'
+                            "
+                          >
+                            @if (isPicked) {
+                              <svg class="h-2.5 w-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                              </svg>
+                            }
+                          </span>
+                          <span class="truncate font-semibold">{{ grp.name }}</span>
+                        </span>
+                        <span
+                          class="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                        >
+                          {{ grp.ibans.length }} IBAN
+                        </span>
+                      </button>
+                    } @empty {
+                      <p class="py-2 text-center text-xs text-slate-400">
+                        Aucun groupe ne correspond à ce filtre.
+                      </p>
+                    }
+                  </div>
+                </div>
+              }
+
+              <!-- Option 2 : Créer un nouveau groupe -->
+              <div
+                class="rounded-2xl border p-3 transition"
+                [class]="
+                  ibanGroupModalMode() === 'new'
+                    ? 'border-teal-500 bg-teal-50/40 ring-1 ring-teal-500/30 dark:border-teal-600 dark:bg-teal-950/30'
+                    : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-950'
+                "
+              >
+                <label class="mb-2 flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                  <input
+                    type="radio"
+                    name="ibanGroupMode"
+                    [checked]="ibanGroupModalMode() === 'new'"
+                    (change)="ibanGroupModalMode.set('new')"
+                    class="h-3.5 w-3.5 border-slate-300 text-teal-600 focus:ring-teal-500"
+                  />
+                  Créer un nouveau groupe
+                </label>
+                <input
+                  type="text"
+                  name="newIbanGroupName"
+                  [ngModel]="newIbanGroupName()"
+                  (ngModelChange)="newIbanGroupName.set($event); ibanGroupModalMode.set('new')"
+                  (focus)="ibanGroupModalMode.set('new')"
+                  placeholder="Ex : Pizzeria Mario, Pharmacie du Centre…"
+                  class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <!-- Pied de popup -->
+            <div
+              class="flex items-center justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3.5 dark:border-slate-800 dark:bg-slate-800/50"
+            >
+              <button
+                type="button"
+                (click)="closeIbanGroupModal()"
+                class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                [disabled]="!canSubmitIbanGroupModal() || state.isSaving()"
+                class="rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                @if (state.isSaving()) {
+                  Enregistrement…
+                } @else if (ibanGroupModalMode() === 'new') {
+                  Créer le groupe
+                } @else {
+                  Ajouter au groupe
+                }
+              </button>
+            </div>
+          </form>
+        </div>
+      }
+
+      <!-- MODALE : DÉTAIL COMPLET D'UNE TRANSACTION -->
+      <app-transaction-detail-modal
+        [transaction]="detailTransaction()"
+        [showRuleAction]="true"
+        [showGroupAction]="true"
+        (closed)="closeTransactionDetail()"
+        (createRuleRequested)="onDetailCreateRule($event)"
+        (groupIbanRequested)="onDetailGroupIban($event)"
+      />
     </div>
   `,
 })
@@ -1592,6 +1936,17 @@ export class CategoriesComponent implements OnInit {
   singleKwMerchant = '';
   singleKwIsRegex = false;
   clearManualOverridesOnSave = true;
+
+  // Popup de regroupement d'IBAN
+  readonly isIbanGroupModalOpen = signal<boolean>(false);
+  readonly ibanGroupModalSourceTxs = signal<Transaction[]>([]);
+  readonly ibanGroupModalMode = signal<IbanGroupModalMode>('new');
+  readonly selectedIbanGroupId = signal<string>('');
+  readonly newIbanGroupName = signal<string>('');
+  readonly ibanGroupSearchText = signal<string>('');
+
+  // Modale de détail complet d'une transaction
+  readonly detailTransaction = signal<Transaction | null>(null);
 
   ngOnInit(): void {
     const params = this.route.snapshot.queryParamMap;
@@ -1746,7 +2101,7 @@ export class CategoriesComponent implements OnInit {
   );
 
   readonly groupedTransactions = computed<ParetoGroup[]>(() =>
-    this.engine.buildTransactionGroups(this.filteredTransactions()),
+    this.engine.buildTransactionGroups(this.filteredTransactions(), this.state.ibanGroups()),
   );
 
   readonly filteredSummary = computed(() => {
@@ -1820,15 +2175,87 @@ export class CategoriesComponent implements OnInit {
       .filter((opt) => !excluded || !excluded.has(opt.category.id));
   });
 
+  readonly ibanGroupModalPreview = computed<SelectedIbanPreview[]>(() => {
+    const byIban = new Map<string, { label: string; txCount: number }>();
+    for (const tx of this.ibanGroupModalSourceTxs()) {
+      const iban = normalizeIban(tx.counterpartyIban);
+      if (!iban) continue;
+      const existing = byIban.get(iban);
+      if (existing) {
+        existing.txCount++;
+      } else {
+        byIban.set(iban, {
+          label: tx.merchantName?.trim() || tx.counterpartyName?.trim() || iban,
+          txCount: 1,
+        });
+      }
+    }
+
+    return Array.from(byIban.entries()).map(([iban, info]) => ({
+      iban,
+      label: info.label,
+      txCount: info.txCount,
+      currentGroup: this.state.getIbanGroupForIban(iban),
+    }));
+  });
+
+  readonly ibanGroupModalNoIbanCount = computed(
+    () => this.ibanGroupModalSourceTxs().filter((tx) => !normalizeIban(tx.counterpartyIban)).length,
+  );
+
+  readonly filteredExistingIbanGroups = computed<IbanGroup[]>(() => {
+    const q = normalizeSearchText(this.ibanGroupSearchText());
+    const list = [...this.state.ibanGroups()].sort((a, b) => a.name.localeCompare(b.name));
+    if (!q) return list;
+    return list.filter(
+      (g) =>
+        normalizeSearchText(g.name).includes(q) ||
+        g.ibans.some((i) => normalizeSearchText(i).includes(q)),
+    );
+  });
+
+  readonly canSubmitIbanGroupModal = computed<boolean>(() => {
+    if (this.ibanGroupModalPreview().length === 0) return false;
+    if (this.ibanGroupModalMode() === 'new') {
+      return Boolean(this.newIbanGroupName().trim());
+    }
+    return Boolean(
+      this.selectedIbanGroupId() &&
+        this.state.ibanGroups().some((g) => g.id === this.selectedIbanGroupId()),
+    );
+  });
+
   @HostListener('document:keydown.escape')
   onEscapeKey(): void {
     if (this.openCategoryMenu()) {
       this.closeCategoryMenu();
+    } else if (this.detailTransaction()) {
+      this.closeTransactionDetail();
+    } else if (this.isIbanGroupModalOpen()) {
+      this.closeIbanGroupModal();
     } else if (this.isCategoryModalOpen()) {
       this.closeCategoryModal();
     } else if (this.isRuleModalOpen()) {
       this.closeRuleModal();
     }
+  }
+
+  openTransactionDetail(tx: Transaction): void {
+    this.detailTransaction.set(tx);
+  }
+
+  closeTransactionDetail(): void {
+    this.detailTransaction.set(null);
+  }
+
+  onDetailCreateRule(tx: Transaction): void {
+    this.closeTransactionDetail();
+    this.openRuleModalForTransactions([tx]);
+  }
+
+  onDetailGroupIban(tx: Transaction): void {
+    this.closeTransactionDetail();
+    this.openIbanGroupModalForTransactions([tx]);
   }
 
   // --- Menu "..." & CRUD Catégories ---
@@ -2087,6 +2514,12 @@ export class CategoriesComponent implements OnInit {
     this.lastClickedTxIndex = null;
   }
 
+  searchByIbanGroup(group: IbanGroup): void {
+    this.searchText.set(group.name);
+    this.pageSize.set(50);
+    this.lastClickedTxIndex = null;
+  }
+
   showMore(): void {
     this.pageSize.update((n) => n + 50);
   }
@@ -2264,6 +2697,87 @@ export class CategoriesComponent implements OnInit {
         for (const tx of group.transactions) next.delete(tx.id);
         return next;
       });
+    }
+  }
+
+  // --- Popup de regroupement d'IBAN ---
+  openIbanGroupModal(): void {
+    this.openIbanGroupModalForTransactions(this.selectedTransactions());
+  }
+
+  openIbanGroupModalForTransactions(txs: Transaction[]): void {
+    const withIban = txs.filter((tx) => Boolean(normalizeIban(tx.counterpartyIban)));
+    if (withIban.length === 0) {
+      this.toast.info(
+        'Aucun IBAN détecté',
+        'Sélectionnez au moins une transaction disposant d’un IBAN de contrepartie.',
+      );
+      return;
+    }
+
+    this.ibanGroupModalSourceTxs.set(txs);
+    this.ibanGroupSearchText.set('');
+
+    // Si l'un des IBAN sélectionnés appartient déjà à un groupe, le pré-sélectionner automatiquement
+    const existingMatchedGroup = withIban
+      .map((tx) => this.state.getIbanGroupForIban(tx.counterpartyIban))
+      .find((g): g is IbanGroup => Boolean(g));
+
+    const firstTx = withIban[0];
+    const suggestedName =
+      toCleanMerchantName(firstTx.merchantName || firstTx.counterpartyName || '') ||
+      firstTx.merchantName?.trim() ||
+      firstTx.counterpartyName?.trim() ||
+      '';
+    this.newIbanGroupName.set(suggestedName);
+
+    if (existingMatchedGroup) {
+      this.ibanGroupModalMode.set('existing');
+      this.selectedIbanGroupId.set(existingMatchedGroup.id);
+    } else if (this.state.ibanGroups().length > 0) {
+      this.ibanGroupModalMode.set('new');
+      this.selectedIbanGroupId.set(this.state.ibanGroups()[0].id);
+    } else {
+      this.ibanGroupModalMode.set('new');
+      this.selectedIbanGroupId.set('');
+    }
+
+    this.isIbanGroupModalOpen.set(true);
+  }
+
+  closeIbanGroupModal(): void {
+    this.isIbanGroupModalOpen.set(false);
+  }
+
+  selectExistingIbanGroup(groupId: string): void {
+    this.selectedIbanGroupId.set(groupId);
+    this.ibanGroupModalMode.set('existing');
+  }
+
+  async submitIbanGroupModal(): Promise<void> {
+    if (!this.canSubmitIbanGroupModal()) return;
+    const ibans = this.ibanGroupModalPreview().map((p) => p.iban);
+    if (ibans.length === 0) return;
+
+    const result =
+      this.ibanGroupModalMode() === 'existing'
+        ? await this.state.assignIbansToGroup({
+            ibans,
+            groupId: this.selectedIbanGroupId(),
+          })
+        : await this.state.assignIbansToGroup({
+            ibans,
+            newGroupName: this.newIbanGroupName().trim(),
+          });
+
+    if (result) {
+      const processedIds = new Set(this.ibanGroupModalSourceTxs().map((tx) => tx.id));
+      this.selectedIds.update((curr) => {
+        const next = new Set(curr);
+        for (const id of processedIds) next.delete(id);
+        return next;
+      });
+      this.closeIbanGroupModal();
     }
   }
 
@@ -2457,9 +2971,11 @@ export class CategoriesComponent implements OnInit {
 
   private matchesSearch(tx: Transaction, normQuery: string): boolean {
     const fileTag = this.state.getTransactionFileTag(tx);
+    const ibanGroup = this.state.getIbanGroupForIban(tx.counterpartyIban);
     const hay = normalizeSearchText(
       [
         tx.merchantName ?? '',
+        ibanGroup?.name ?? '',
         tx.counterpartyName ?? '',
         tx.communication ?? '',
         tx.details ?? '',

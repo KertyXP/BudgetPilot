@@ -1,20 +1,27 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { CurrencyPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { BudgetStateService } from '../../core/services/budget-state.service';
 import {
   CategorizationEngineService,
   normalizeIban,
 } from '../../core/services/categorization-engine.service';
 import { ToastService } from '../../core/services/toast.service';
-import { KeywordRule, RulesConfig } from '../../models';
+import { IbanGroup, KeywordRule, RulesConfig } from '../../models';
 
-type RulesTab = 'iban' | 'keywords';
+type RulesTab = 'iban' | 'keywords' | 'groups';
+
+interface IbanGroupStatRow {
+  group: IbanGroup;
+  txCount: number;
+  totalSigned: number;
+}
 
 @Component({
   selector: 'app-rules',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [CurrencyPipe, FormsModule, RouterLink],
   template: `
     <div class="space-y-6">
       <!-- En-tête + Lien Configuration -->
@@ -80,6 +87,18 @@ type RulesTab = 'iban' | 'keywords';
           "
         >
           Règles Mots-clés ({{ state.rules().keywordRules.length }})
+        </button>
+        <button
+          type="button"
+          (click)="activeTab.set('groups')"
+          class="border-b-2 px-4 py-2.5 text-sm font-semibold transition"
+          [class]="
+            activeTab() === 'groups'
+              ? 'border-teal-600 text-teal-600 dark:border-teal-400 dark:text-teal-400'
+              : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+          "
+        >
+          Groupes d’IBAN ({{ state.ibanGroups().length }})
         </button>
       </div>
 
@@ -367,13 +386,236 @@ type RulesTab = 'iban' | 'keywords';
           }
         </div>
       }
+
+      <!-- ONGLET 3 : GROUPES D'IBAN -->
+      @if (activeTab() === 'groups') {
+        <div class="space-y-4">
+          <div
+            class="rounded-2xl border border-teal-100 bg-teal-50/70 p-4 text-xs text-teal-900 dark:border-teal-900/60 dark:bg-teal-950/40 dark:text-teal-200"
+          >
+            <p class="font-semibold">À quoi servent les groupes d’IBAN ?</p>
+            <p class="mt-1 leading-relaxed text-teal-800/90 dark:text-teal-300/90">
+              Lorsqu’un commerçant (ex. un restaurant) change d’IBAN ou utilise plusieurs comptes,
+              regroupez ses IBAN ici ou directement depuis l’écran « Catégories » en cochant
+              plusieurs transactions. Leurs montants sont alors consolidés sous un même nom dans le
+              tableau de bord et la vue groupée.
+            </p>
+          </div>
+
+          <datalist id="counterparty-ibans-datalist">
+            @for (cp of state.detectedIbans().counterparties; track cp.iban) {
+              <option [value]="cp.iban">{{ cp.label }}</option>
+            }
+          </datalist>
+
+          <!-- Formulaire de création rapide d'un groupe -->
+          <form
+            (ngSubmit)="createIbanGroup()"
+            class="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-12 sm:items-end"
+          >
+            <div class="sm:col-span-4">
+              <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                Nom du groupe / commerçant
+              </label>
+              <input
+                type="text"
+                name="newGroupName"
+                [(ngModel)]="newGroupName"
+                placeholder="Ex : Pizzeria Mario"
+                required
+                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              />
+            </div>
+
+            <div class="sm:col-span-6">
+              <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                IBAN(s) (séparés par une virgule)
+              </label>
+              <input
+                type="text"
+                name="newGroupIbans"
+                list="counterparty-ibans-datalist"
+                [(ngModel)]="newGroupIbans"
+                placeholder="BE11 1111 1111 1111, BE22 2222 2222 2222"
+                required
+                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              />
+            </div>
+
+            <div class="sm:col-span-2">
+              <button
+                type="submit"
+                [disabled]="state.isSaving() || !newGroupName.trim() || !newGroupIbans.trim()"
+                class="w-full rounded-xl bg-teal-600 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-500 disabled:opacity-50"
+              >
+                Créer groupe
+              </button>
+            </div>
+          </form>
+
+          @if (ibanGroupRows().length === 0) {
+            <div
+              class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400"
+            >
+              Aucun groupe d’IBAN défini pour le moment. Créez-en un ci-dessus ou cochez plusieurs
+              transactions dans l’écran
+              <a
+                routerLink="/categories"
+                class="font-semibold text-teal-600 hover:underline dark:text-teal-400"
+              >
+                Catégories
+              </a>
+              .
+            </div>
+          } @else {
+            <div class="space-y-3">
+              @for (row of ibanGroupRows(); track row.group.id) {
+                <div
+                  class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div class="min-w-0 flex-1 space-y-2">
+                      <div class="flex flex-wrap items-center gap-2">
+                        @if (renamingGroupId() === row.group.id) {
+                          <form
+                            (ngSubmit)="saveRenameGroup(row.group.id)"
+                            class="flex flex-wrap items-center gap-1.5"
+                          >
+                            <input
+                              type="text"
+                              name="renameInput"
+                              [(ngModel)]="renameGroupName"
+                              required
+                              class="rounded-lg border border-teal-400 bg-white px-2.5 py-1 text-xs font-semibold text-slate-900 focus:outline-none dark:bg-slate-950 dark:text-white"
+                            />
+                            <button
+                              type="submit"
+                              [disabled]="state.isSaving() || !renameGroupName.trim()"
+                              class="rounded-lg bg-teal-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-500 disabled:opacity-50"
+                            >
+                              OK
+                            </button>
+                            <button
+                              type="button"
+                              (click)="cancelRenameGroup()"
+                              class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                            >
+                              Annuler
+                            </button>
+                          </form>
+                        } @else {
+                          <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+                            {{ row.group.name }}
+                          </h3>
+                        }
+                        <span
+                          class="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-semibold text-teal-800 dark:bg-teal-950 dark:text-teal-300"
+                        >
+                          {{ row.group.ibans.length }} IBAN
+                        </span>
+                        <span
+                          class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                        >
+                          {{ row.txCount }} transaction(s)
+                        </span>
+                      </div>
+
+                      <!-- Liste des IBAN membres -->
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        @for (iban of row.group.ibans; track iban) {
+                          <span
+                            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                          >
+                            {{ formatIbanShort(iban) }}
+                            <button
+                              type="button"
+                              (click)="removeIbanFromGroup(row.group, iban)"
+                              [disabled]="state.isSaving()"
+                              title="Retirer cet IBAN du groupe"
+                              class="rounded text-slate-400 hover:text-rose-600 disabled:opacity-50 dark:hover:text-rose-400"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        }
+                      </div>
+
+                      <!-- Ajouter un IBAN supplémentaire au groupe -->
+                      <form
+                        (ngSubmit)="addIbanToGroup(row.group.id)"
+                        class="flex max-w-md items-center gap-1.5 pt-1"
+                      >
+                        <input
+                          type="text"
+                          [name]="'addIban_' + row.group.id"
+                          list="counterparty-ibans-datalist"
+                          [ngModel]="addIbanInputs[row.group.id] || ''"
+                          (ngModelChange)="addIbanInputs[row.group.id] = $event"
+                          placeholder="Ajouter un IBAN…"
+                          class="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                        />
+                        <button
+                          type="submit"
+                          [disabled]="state.isSaving() || !(addIbanInputs[row.group.id] || '').trim()"
+                          class="rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-50 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300"
+                        >
+                          + IBAN
+                        </button>
+                      </form>
+                    </div>
+
+                    <!-- Montant total + actions -->
+                    <div class="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
+                      <p
+                        class="text-base font-bold tabular-nums"
+                        [class]="
+                          row.totalSigned >= 0
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        "
+                      >
+                        {{ row.totalSigned | currency: 'EUR' : 'symbol' : '1.2-2' }}
+                      </p>
+                      <div class="flex flex-wrap items-center gap-2 text-xs">
+                        <a
+                          routerLink="/categories"
+                          [queryParams]="{ category: 'all', q: row.group.name }"
+                          class="font-medium text-teal-700 hover:underline dark:text-teal-400"
+                        >
+                          Voir opérations
+                        </a>
+                        <button
+                          type="button"
+                          (click)="startRenameGroup(row.group)"
+                          class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                        >
+                          Renommer
+                        </button>
+                        <button
+                          type="button"
+                          (click)="deleteIbanGroup(row.group)"
+                          [disabled]="state.isSaving()"
+                          class="font-medium text-rose-600 hover:underline dark:text-rose-400"
+                        >
+                          Supprimer
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
     </div>
   `,
 })
-export class RulesComponent {
+export class RulesComponent implements OnInit {
   readonly state = inject(BudgetStateService);
   private readonly engine = inject(CategorizationEngineService);
   private readonly toast = inject(ToastService);
+  private readonly route = inject(ActivatedRoute);
 
   readonly activeTab = signal<RulesTab>('iban');
 
@@ -388,6 +630,39 @@ export class RulesComponent {
   kwIsRegex = false;
   kwMerchant = '';
   kwCategoryId = '';
+
+  // Form Groupes d'IBAN
+  newGroupName = '';
+  newGroupIbans = '';
+  readonly renamingGroupId = signal<string | null>(null);
+  renameGroupName = '';
+  addIbanInputs: Record<string, string> = {};
+
+  ngOnInit(): void {
+    const tabParam = this.route.snapshot.queryParamMap.get('tab');
+    if (tabParam === 'iban' || tabParam === 'keywords' || tabParam === 'groups') {
+      this.activeTab.set(tabParam);
+    }
+  }
+
+  readonly ibanGroupRows = computed<IbanGroupStatRow[]>(() => {
+    const active = this.state.activeTransactions();
+    return [...this.state.ibanGroups()]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((group) => {
+        const ibanSet = new Set(group.ibans.map((i) => normalizeIban(i)).filter(Boolean));
+        let txCount = 0;
+        let totalSigned = 0;
+        for (const tx of active) {
+          const norm = normalizeIban(tx.counterpartyIban);
+          if (norm && ibanSet.has(norm)) {
+            txCount++;
+            totalSigned += tx.amount;
+          }
+        }
+        return { group, txCount, totalSigned };
+      });
+  });
 
   readonly ibanEntries = computed(() =>
     Object.entries(this.state.rules().ibanRules)
@@ -528,6 +803,69 @@ export class RulesComponent {
     );
   }
 
+  // --- CRUD Groupes d'IBAN ---
+  formatIbanShort(iban: string): string {
+    const norm = normalizeIban(iban);
+    return norm.replace(/(.{4})(?=.)/g, '$1 ');
+  }
+
+  async createIbanGroup(): Promise<void> {
+    const name = this.newGroupName.trim();
+    const ibans = this.newGroupIbans
+      .split(/[,;\n]+/)
+      .map((part) => normalizeIban(part))
+      .filter(Boolean);
+    if (!name || ibans.length === 0) return;
+
+    const created = await this.state.assignIbansToGroup({ ibans, newGroupName: name });
+    if (created) {
+      this.newGroupName = '';
+      this.newGroupIbans = '';
+    }
+  }
+
+  async addIbanToGroup(groupId: string): Promise<void> {
+    const raw = (this.addIbanInputs[groupId] ?? '').trim();
+    const iban = normalizeIban(raw);
+    if (!iban) return;
+
+    const updated = await this.state.assignIbansToGroup({ ibans: [iban], groupId });
+    if (updated) {
+      this.addIbanInputs[groupId] = '';
+    }
+  }
+
+  startRenameGroup(group: IbanGroup): void {
+    this.renamingGroupId.set(group.id);
+    this.renameGroupName = group.name;
+  }
+
+  cancelRenameGroup(): void {
+    this.renamingGroupId.set(null);
+    this.renameGroupName = '';
+  }
+
+  async saveRenameGroup(groupId: string): Promise<void> {
+    const ok = await this.state.renameIbanGroup(groupId, this.renameGroupName);
+    if (ok) {
+      this.cancelRenameGroup();
+    }
+  }
+
+  async removeIbanFromGroup(group: IbanGroup, iban: string): Promise<void> {
+    const msg =
+      group.ibans.length <= 1
+        ? `Retirer le dernier IBAN supprimera le groupe « ${group.name} ». Continuer ?`
+        : `Retirer ${this.formatIbanShort(iban)} du groupe « ${group.name} » ?`;
+    if (!window.confirm(msg)) return;
+    await this.state.removeIbanFromGroup(group.id, iban);
+  }
+
+  async deleteIbanGroup(group: IbanGroup): Promise<void> {
+    if (!window.confirm(`Supprimer le groupe d’IBAN « ${group.name} » ?`)) return;
+    await this.state.deleteIbanGroup(group.id);
+  }
+
   // --- Export / Import secours regles.json ---
   exportRulesJson(): void {
     const blob = new Blob([JSON.stringify(this.state.rules(), null, 2)], {
@@ -562,6 +900,27 @@ export class RulesComponent {
         ignoredTransferRules: Array.isArray(parsed.ignoredTransferRules)
           ? parsed.ignoredTransferRules
           : [],
+        ibanGroups: Array.isArray(parsed.ibanGroups)
+          ? parsed.ibanGroups
+              .filter((g) => Boolean(g?.id && g?.name?.trim()))
+              .map((g) => ({
+                id: g.id,
+                name: g.name.trim(),
+                ibans: Array.from(
+                  new Set((Array.isArray(g.ibans) ? g.ibans : []).map((i) => normalizeIban(i)).filter(Boolean)),
+                ),
+              }))
+              .filter((g) => g.ibans.length > 0)
+          : [],
+        fileTags: Array.isArray(parsed.fileTags) ? parsed.fileTags : this.state.rules().fileTags ?? [],
+        importedFileTags:
+          parsed.importedFileTags && typeof parsed.importedFileTags === 'object'
+            ? parsed.importedFileTags
+            : this.state.rules().importedFileTags ?? {},
+        accountFileTags:
+          parsed.accountFileTags && typeof parsed.accountFileTags === 'object'
+            ? parsed.accountFileTags
+            : this.state.rules().accountFileTags ?? {},
       };
 
       await this.state.updateRulesAndRecategorize(

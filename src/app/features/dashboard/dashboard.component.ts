@@ -95,6 +95,7 @@ interface TopMerchant {
   total: number;
   count: number;
   sharePct: number;
+  ibanGroupCount?: number;
 }
 
 @Component({
@@ -684,6 +685,14 @@ interface TopMerchant {
                       <span class="truncate font-semibold text-slate-900 dark:text-white">
                         {{ m.name }}
                       </span>
+                      @if (m.ibanGroupCount && m.ibanGroupCount > 1) {
+                        <span
+                          class="shrink-0 rounded-full bg-teal-50 px-1.5 py-0.5 text-[10px] font-semibold text-teal-700 dark:bg-teal-950/70 dark:text-teal-300"
+                          title="Dépenses cumulées sur plusieurs IBAN regroupés"
+                        >
+                          {{ m.ibanGroupCount }} IBAN
+                        </span>
+                      }
                       <span class="shrink-0 text-xs text-slate-400">({{ m.count }}×)</span>
                     </div>
                     <span class="shrink-0 font-bold tabular-nums text-slate-900 dark:text-white">
@@ -1165,18 +1174,27 @@ export class DashboardComponent implements OnDestroy {
   readonly topMerchants = computed<TopMerchant[]>(() => {
     const list = this.filteredTransactions();
     const divisor = this.amountDivisor();
-    const byMerchant = new Map<string, { total: number; count: number }>();
+    const byMerchant = new Map<string, { total: number; count: number; ibanGroupCount?: number }>();
 
     for (const tx of list) {
       if (tx.amount >= 0) continue;
-      const name = tx.merchantName?.trim() || tx.counterpartyName?.trim() || 'Inconnu';
+      const ibanGroup = this.state.getIbanGroupForIban(tx.counterpartyIban);
+      const name =
+        ibanGroup?.name || tx.merchantName?.trim() || tx.counterpartyName?.trim() || 'Inconnu';
       const abs = Math.abs(tx.amount);
       const prev = byMerchant.get(name);
       if (prev) {
         prev.total += abs;
         prev.count++;
+        if (ibanGroup) {
+          prev.ibanGroupCount = Math.max(prev.ibanGroupCount ?? 0, ibanGroup.ibans.length);
+        }
       } else {
-        byMerchant.set(name, { total: abs, count: 1 });
+        byMerchant.set(name, {
+          total: abs,
+          count: 1,
+          ibanGroupCount: ibanGroup?.ibans.length,
+        });
       }
     }
 
@@ -1186,6 +1204,7 @@ export class DashboardComponent implements OnDestroy {
         total: Math.round((data.total / divisor) * 100) / 100,
         count: data.count,
         sharePct: 0,
+        ibanGroupCount: data.ibanGroupCount,
       }))
       .sort((a, b) => b.total - a.total)
       .slice(0, 10);
@@ -1365,39 +1384,39 @@ export class DashboardComponent implements OnDestroy {
 
       const avgLineDatasets = isAvg
         ? [
-          {
-            type: 'line' as const,
-            label: 'Moy. dépenses / mois',
-            data: months.map(() => Math.round(kpi.expenses * 100) / 100),
-            borderColor: '#f43f5e',
-            backgroundColor: '#f43f5e',
-            borderWidth: 2,
-            borderDash: [6, 4],
-            pointRadius: 0,
-            pointHoverRadius: 4,
-            fill: false,
-            stack: 'avg-expenses-line',
-            order: 0,
-          },
-          ...(kpi.income > 0
-            ? [
-              {
-                type: 'line' as const,
-                label: 'Moy. revenus / mois',
-                data: months.map(() => Math.round(kpi.income * 100) / 100),
-                borderColor: '#059669',
-                backgroundColor: '#059669',
-                borderWidth: 2,
-                borderDash: [6, 4],
-                pointRadius: 0,
-                pointHoverRadius: 4,
-                fill: false,
-                stack: 'avg-income-line',
-                order: 0,
-              },
-            ]
-            : []),
-        ]
+            {
+              type: 'line' as const,
+              label: 'Moy. dépenses / mois',
+              data: months.map(() => Math.round(kpi.expenses * 100) / 100),
+              borderColor: '#f43f5e',
+              backgroundColor: '#f43f5e',
+              borderWidth: 2,
+              borderDash: [6, 4],
+              pointRadius: 0,
+              pointHoverRadius: 4,
+              fill: false,
+              stack: 'avg-expenses-line',
+              order: 0,
+            },
+            ...(kpi.income > 0
+              ? [
+                  {
+                    type: 'line' as const,
+                    label: 'Moy. revenus / mois',
+                    data: months.map(() => Math.round(kpi.income * 100) / 100),
+                    borderColor: '#059669',
+                    backgroundColor: '#059669',
+                    borderWidth: 2,
+                    borderDash: [6, 4],
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    fill: false,
+                    stack: 'avg-income-line',
+                    order: 0,
+                  },
+                ]
+              : []),
+          ]
         : [];
 
       const textColor = dark ? '#94a3b8' : '#475569';

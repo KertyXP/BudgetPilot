@@ -41,11 +41,21 @@ export interface FileTag {
   color: string;
 }
 
+export interface IbanGroup {
+  id: string;
+  /** Nom consolidé du commerçant / groupe (ex: "Pizzeria Mario") */
+  name: string;
+  /** Liste des IBAN normalisés (majuscules, sans espaces) appartenant à ce groupe */
+  ibans: string[];
+}
+
 export interface RulesConfig {
   categories: Category[];
   ibanRules: Record<string, IbanRuleTarget>;
   keywordRules: KeywordRule[];
   ignoredTransferRules: IgnoredTransferRule[];
+  /** Groupes d'IBAN permettant de consolider plusieurs IBAN sous un même commerçant/entité */
+  ibanGroups?: IbanGroup[];
   /** Tags personnalisés (nom + couleur) pour catégoriser les fichiers CSV importés */
   fileTags?: FileTag[];
   /** Association Drive fileId -> FileTag.id pour les archives dans exports_bruts/ */
@@ -226,6 +236,7 @@ export function createDefaultRulesConfig(): RulesConfig {
     ibanRules: {},
     keywordRules: [],
     ignoredTransferRules: [],
+    ibanGroups: [],
     fileTags: [],
     importedFileTags: {},
     accountFileTags: {},

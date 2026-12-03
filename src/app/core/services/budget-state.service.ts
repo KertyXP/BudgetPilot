@@ -6,6 +6,7 @@ import {
   DriveDataFileType,
   DriveProject,
   FileTag,
+  IbanGroup,
   IgnoredTransferRule,
   KeywordRule,
   ProjectFiles,
@@ -80,6 +81,19 @@ export class BudgetStateService {
   readonly level1Categories = computed(() => this.categoryTree().map((node) => node.category));
 
   readonly fileTags = computed<FileTag[]>(() => this._rules().fileTags ?? []);
+
+  readonly ibanGroups = computed<IbanGroup[]>(() => this._rules().ibanGroups ?? []);
+
+  readonly ibanGroupByIban = computed(() => {
+    const map = new Map<string, IbanGroup>();
+    for (const grp of this.ibanGroups()) {
+      for (const raw of grp.ibans) {
+        const norm = normalizeIban(raw);
+        if (norm) map.set(norm, grp);
+      }
+    }
+    return map;
+  });
 
   readonly importedFileTags = computed<Record<string, string>>(
     () => this._rules().importedFileTags ?? {},
@@ -194,6 +208,12 @@ export class BudgetStateService {
 
   getCategoryColor(categoryId?: string, fallback = '#94a3b8'): string {
     return getCategoryEffectiveColor(categoryId, this.categoryMap(), fallback);
+  }
+
+  getIbanGroupForIban(iban?: string | null): IbanGroup | null {
+    const norm = normalizeIban(iban);
+    if (!norm) return null;
+    return this.ibanGroupByIban().get(norm) ?? null;
   }
 
   /**
@@ -533,6 +553,134 @@ export class BudgetStateService {
     return this.updateRulesAndRecategorize(
       updated,
       `Règle d’exclusion de transfert « ${newRule.label || source || destination} » enregistrée.`,
+    );
+  }
+
+  /**
+   * Ajoute un ou plusieurs IBAN dans un groupe existant ou crée un nouveau groupe d'IBAN.
+   * Un IBAN appartient toujours à au plus un seul groupe (s'il était dans un autre groupe, il en est retiré).
+   */
+  async assignIbansToGroup(params: {
+    ibans: string[];
+    groupId?: string;
+    newGroupName?: string;
+  }): Promise<IbanGroup | null> {
+    const normalizedIbans = Array.from(
+      new Set(params.ibans.map((i) => normalizeIban(i)).filter(Boolean)),
+    );
+    if (normalizedIbans.length === 0) return null;
+
+    const current = this._rules();
+    const existingGroups = (current.ibanGroups ?? []).map((g) => ({
+      ...g,
+      ibans: Array.from(new Set(g.ibans.map((i) => normalizeIban(i)).filter(Boolean))),
+    }));
+    const movingSet = new Set(normalizedIbans);
+
+    let targetGroup: IbanGroup | null = null;
+    let nextGroups: IbanGroup[];
+
+    if (params.groupId) {
+      const targetExists = existingGroups.some((g) => g.id === params.groupId);
+      if (!targetExists) return null;
+
+      nextGroups = existingGroups
+        .map((g) => {
+          if (g.id === params.groupId) {
+            const merged = Array.from(new Set([...g.ibans, ...normalizedIbans]));
+            targetGroup = { ...g, ibans: merged };
+            return targetGroup;
+          }
+          return { ...g, ibans: g.ibans.filter((i) => !movingSet.has(i)) };
+        })
+        .filter((g) => g.ibans.length > 0);
+    } else {
+      const cleanName = params.newGroupName?.trim();
+      if (!cleanName) return null;
+
+      const created: IbanGroup = {
+        id: this.generateId('grp'),
+        name: cleanName,
+        ibans: normalizedIbans,
+      };
+      targetGroup = created;
+
+      const cleanedOthers = existingGroups
+        .map((g) => ({ ...g, ibans: g.ibans.filter((i) => !movingSet.has(i)) }))
+        .filter((g) => g.ibans.length > 0);
+      nextGroups = [created, ...cleanedOthers];
+    }
+
+    if (!targetGroup) return null;
+
+    const updated: RulesConfig = {
+      ...current,
+      ibanGroups: nextGroups,
+    };
+
+    const msg = params.groupId
+      ? `${normalizedIbans.length} IBAN ajouté(s) au groupe « ${targetGroup.name} ».`
+      : `Groupe « ${targetGroup.name} » créé avec ${normalizedIbans.length} IBAN.`;
+
+    const ok = await this.updateRulesAndRecategorize(updated, msg);
+    return ok ? targetGroup : null;
+  }
+
+  /**
+   * Renomme un groupe d'IBAN existant et recatégorise les transactions.
+   */
+  async renameIbanGroup(groupId: string, newName: string): Promise<boolean> {
+    const cleanName = newName.trim();
+    if (!cleanName) return false;
+
+    const current = this._rules();
+    const groups = current.ibanGroups ?? [];
+    if (!groups.some((g) => g.id === groupId)) return false;
+
+    const nextGroups = groups.map((g) => (g.id === groupId ? { ...g, name: cleanName } : g));
+    return this.updateRulesAndRecategorize(
+      { ...current, ibanGroups: nextGroups },
+      `Groupe d’IBAN renommé en « ${cleanName} ».`,
+    );
+  }
+
+  /**
+   * Retire un IBAN d'un groupe (supprime le groupe s'il ne contient plus aucun IBAN).
+   */
+  async removeIbanFromGroup(groupId: string, iban: string): Promise<boolean> {
+    const norm = normalizeIban(iban);
+    if (!norm) return false;
+
+    const current = this._rules();
+    const groups = current.ibanGroups ?? [];
+    const target = groups.find((g) => g.id === groupId);
+    if (!target) return false;
+
+    const nextGroups = groups
+      .map((g) =>
+        g.id === groupId ? { ...g, ibans: g.ibans.filter((i) => normalizeIban(i) !== norm) } : g,
+      )
+      .filter((g) => g.ibans.length > 0);
+
+    return this.updateRulesAndRecategorize(
+      { ...current, ibanGroups: nextGroups },
+      `IBAN retiré du groupe « ${target.name} ».`,
+    );
+  }
+
+  /**
+   * Supprime un groupe d'IBAN entier (sans supprimer les règles IBAN individuelles).
+   */
+  async deleteIbanGroup(groupId: string): Promise<boolean> {
+    const current = this._rules();
+    const groups = current.ibanGroups ?? [];
+    const target = groups.find((g) => g.id === groupId);
+    if (!target) return false;
+
+    const nextGroups = groups.filter((g) => g.id !== groupId);
+    return this.updateRulesAndRecategorize(
+      { ...current, ibanGroups: nextGroups },
+      `Groupe d’IBAN « ${target.name} » supprimé.`,
     );
   }
 

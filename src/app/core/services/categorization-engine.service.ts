@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import {
+  IbanGroup,
   IgnoredTransferRule,
   KeywordRule,
   RulesConfig,
@@ -9,8 +10,12 @@ import {
 
 export interface ParetoGroup {
   key: string;
-  groupType: 'iban' | 'keyword';
+  groupType: 'iban' | 'iban_group' | 'keyword';
   iban?: string;
+  /** Liste des IBAN regroupés (présent pour `groupType === 'iban_group'`) */
+  ibans?: string[];
+  /** Identifiant du groupe d'IBAN si `groupType === 'iban_group'` */
+  ibanGroupId?: string;
   /** IBAN propre détecté sur les transactions du groupe (utile pour ignorer un transfert) */
   sampleAccountIban?: string;
   displayLabel: string;
@@ -220,33 +225,58 @@ export class CategorizationEngineService {
   }
 
   /**
-   * Applique les règles de transfert ignoré et de catégorisation à une transaction unique (fonction pure).
+   * Applique les règles de transfert ignoré, les groupes d'IBAN et la catégorisation à une transaction unique (fonction pure).
    * Ordre de priorité pour la catégorie :
    * 1. manualOverride (forcé manuellement)
-   * 2. ibanRules (correspondance exacte sur IBAN normalisé)
+   * 2. ibanRules (correspondance exacte sur IBAN normalisé, puis héritage depuis un autre IBAN du même groupe d'IBAN)
    * 3. keywordRules (regex ou sous-chaîne insensible à la casse/accents sur counterpartyName + " " + details)
    * 4. Non catégorisé (UNCATEGORIZED_ID)
+   *
+   * Si l'IBAN de la contrepartie appartient à un groupe d'IBAN (`ibanGroups`), le nom du groupe
+   * est utilisé comme `merchantName` unifié afin de consolider le suivi des dépenses par commerçant.
    */
   categorizeTransaction(tx: Transaction, rules: RulesConfig): Transaction {
     const validCategoryIds = new Set(rules.categories.map((c) => c.id));
     const ignoredTransfer = this.isIgnoredTransfer(tx, rules);
+    const normIban = normalizeIban(tx.counterpartyIban);
+    const ibanGroup = normIban ? this.findIbanGroup(normIban, rules.ibanGroups) : undefined;
 
     if (tx.manualOverride && tx.categoryId && validCategoryIds.has(tx.categoryId)) {
-      return { ...tx, ignoredTransfer };
+      return {
+        ...tx,
+        merchantName: ibanGroup?.name || tx.merchantName,
+        ignoredTransfer,
+      };
     }
 
-    // 1. Règles IBAN
-    const normIban = normalizeIban(tx.counterpartyIban);
+    // 1. Règles IBAN (directe, puis héritée via le groupe d'IBAN si l'établissement a changé d'IBAN)
     if (normIban) {
       const ibanRule = this.findIbanRule(normIban, rules);
       if (ibanRule && validCategoryIds.has(ibanRule.categoryId)) {
         return {
           ...tx,
           categoryId: ibanRule.categoryId,
-          merchantName: ibanRule.merchant || tx.counterpartyName || undefined,
+          merchantName: ibanGroup?.name || ibanRule.merchant || tx.counterpartyName || undefined,
           manualOverride: false,
           ignoredTransfer,
         };
+      }
+
+      if (ibanGroup) {
+        for (const siblingIban of ibanGroup.ibans) {
+          const normSibling = normalizeIban(siblingIban);
+          if (!normSibling || normSibling === normIban) continue;
+          const siblingRule = this.findIbanRule(normSibling, rules);
+          if (siblingRule && validCategoryIds.has(siblingRule.categoryId)) {
+            return {
+              ...tx,
+              categoryId: siblingRule.categoryId,
+              merchantName: ibanGroup.name,
+              manualOverride: false,
+              ignoredTransfer,
+            };
+          }
+        }
       }
     }
 
@@ -258,7 +288,7 @@ export class CategorizationEngineService {
         return {
           ...tx,
           categoryId: rule.categoryId,
-          merchantName: rule.merchant || tx.counterpartyName || undefined,
+          merchantName: ibanGroup?.name || rule.merchant || tx.counterpartyName || undefined,
           manualOverride: false,
           ignoredTransfer,
         };
@@ -269,7 +299,7 @@ export class CategorizationEngineService {
     return {
       ...tx,
       categoryId: UNCATEGORIZED_ID,
-      merchantName: undefined,
+      merchantName: ibanGroup?.name || undefined,
       manualOverride: false,
       ignoredTransfer,
     };
@@ -297,7 +327,7 @@ export class CategorizationEngineService {
 
   /**
    * Construit les groupes Pareto (80/20) des transactions non catégorisées (hors transferts ignorés) :
-   * - Regroupe par IBAN normalisé si disponible, sinon par nom de contrepartie / motif nettoyé.
+   * - Regroupe par groupe d'IBAN personnalisé si défini, sinon par IBAN normalisé, sinon par motif nettoyé.
    * - Trie par montant total absolu décroissant.
    */
   buildParetoGroups(transactions: Transaction[], rules: RulesConfig): ParetoGroup[] {
@@ -306,23 +336,36 @@ export class CategorizationEngineService {
       (tx) => !tx.ignoredTransfer && !this.isIgnoredTransfer(tx, rules) && this.isUncategorized(tx, validIds),
     );
 
-    return this.buildTransactionGroups(uncategorized);
+    return this.buildTransactionGroups(uncategorized, rules.ibanGroups);
   }
 
   /**
-   * Regroupe un ensemble quelconque de transactions par IBAN de contrepartie (si présent)
-   * ou par motif nettoyé (pour les paiements carte), trié par volume absolu décroissant.
+   * Regroupe un ensemble quelconque de transactions par groupe d'IBAN (si `ibanGroups` est fourni),
+   * sinon par IBAN de contrepartie (si présent) ou par motif nettoyé (pour les paiements carte),
+   * trié par volume absolu décroissant.
    */
-  buildTransactionGroups(transactions: Transaction[]): ParetoGroup[] {
+  buildTransactionGroups(transactions: Transaction[], ibanGroups?: IbanGroup[]): ParetoGroup[] {
     if (transactions.length === 0) {
       return [];
+    }
+
+    const groupByIban = new Map<string, IbanGroup>();
+    if (ibanGroups && ibanGroups.length > 0) {
+      for (const grp of ibanGroups) {
+        for (const raw of grp.ibans) {
+          const norm = normalizeIban(raw);
+          if (norm) groupByIban.set(norm, grp);
+        }
+      }
     }
 
     const bucketMap = new Map<
       string,
       {
-        groupType: 'iban' | 'keyword';
+        groupType: 'iban' | 'iban_group' | 'keyword';
         iban?: string;
+        ibans?: Set<string>;
+        ibanGroupId?: string;
         sampleAccountIban?: string;
         displayLabel: string;
         suggestedPattern: string;
@@ -335,6 +378,34 @@ export class CategorizationEngineService {
       const normAccount = normalizeIban(tx.accountIban) || undefined;
 
       if (normIban) {
+        const customGroup = groupByIban.get(normIban);
+        if (customGroup) {
+          const key = `iban_group:${customGroup.id}`;
+          const existing = bucketMap.get(key);
+          if (existing) {
+            existing.transactions.push(tx);
+            existing.ibans?.add(normIban);
+            if (!existing.sampleAccountIban && normAccount) {
+              existing.sampleAccountIban = normAccount;
+            }
+          } else {
+            const groupIbans = new Set<string>(
+              customGroup.ibans.map((i) => normalizeIban(i)).filter(Boolean),
+            );
+            groupIbans.add(normIban);
+            bucketMap.set(key, {
+              groupType: 'iban_group',
+              ibanGroupId: customGroup.id,
+              ibans: groupIbans,
+              sampleAccountIban: normAccount,
+              displayLabel: customGroup.name,
+              suggestedPattern: normIban,
+              transactions: [tx],
+            });
+          }
+          continue;
+        }
+
         const key = `iban:${normIban}`;
         const existing = bucketMap.get(key);
         if (existing) {
@@ -397,10 +468,15 @@ export class CategorizationEngineService {
           key,
           groupType: bucket.groupType,
           iban: bucket.iban,
+          ibans: bucket.ibans ? Array.from(bucket.ibans).sort() : undefined,
+          ibanGroupId: bucket.ibanGroupId,
           sampleAccountIban: bucket.sampleAccountIban,
           displayLabel: bucket.displayLabel,
           suggestedPattern: bucket.suggestedPattern,
-          suggestedMerchant: toCleanMerchantName(bucket.displayLabel) || bucket.displayLabel,
+          suggestedMerchant:
+            bucket.groupType === 'iban_group'
+              ? bucket.displayLabel
+              : toCleanMerchantName(bucket.displayLabel) || bucket.displayLabel,
           transactions: bucket.transactions,
           count: bucket.transactions.length,
           totalSignedAmount,
@@ -443,6 +519,7 @@ export class CategorizationEngineService {
     return groups.map((group) => {
       if (group.groupType === 'iban' && group.iban) {
         const existingIbanRule = this.findIbanRule(group.iban, existingRules);
+        const ibanGroup = this.findIbanGroup(group.iban, existingRules.ibanGroups);
         return {
           id: group.key,
           enabled: true,
@@ -450,7 +527,7 @@ export class CategorizationEngineService {
           iban: group.iban,
           pattern: group.iban,
           isRegex: false,
-          merchant: existingIbanRule?.merchant || group.suggestedMerchant,
+          merchant: ibanGroup?.name || existingIbanRule?.merchant || group.suggestedMerchant,
           selectedTxCount: group.count,
           alreadyExists: Boolean(existingIbanRule),
           sampleLabel: group.displayLabel,
@@ -470,6 +547,13 @@ export class CategorizationEngineService {
         sampleLabel: group.displayLabel,
       };
     });
+  }
+
+  findIbanGroup(normIban: string, ibanGroups?: IbanGroup[]): IbanGroup | undefined {
+    if (!normIban || !ibanGroups || ibanGroups.length === 0) return undefined;
+    const target = normalizeIban(normIban);
+    if (!target) return undefined;
+    return ibanGroups.find((g) => g.ibans.some((i) => normalizeIban(i) === target));
   }
 
   private matchesEndpoint(pattern: string, iban?: string, name?: string): boolean {

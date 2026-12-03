@@ -6,10 +6,12 @@ import { BudgetStateService } from '../../core/services/budget-state.service';
 import {
   BatchRuleEntry,
   CategorizationEngineService,
+  normalizeIban,
 } from '../../core/services/categorization-engine.service';
 import { ToastService } from '../../core/services/toast.service';
 import {
   Category,
+  IbanGroup,
   RulesConfig,
   Transaction,
   UNCATEGORIZED_ID,
@@ -49,6 +51,56 @@ describe('CategoriesComponent', () => {
     const setManualCategoryOverride = vi.fn(async () => true);
     const addIgnoredTransferRule = vi.fn(async () => true);
 
+    const ibanGroups = computed<IbanGroup[]>(() => rules().ibanGroups ?? []);
+    const getIbanGroupForIban = (iban?: string | null): IbanGroup | null => {
+      const norm = normalizeIban(iban);
+      if (!norm) return null;
+      return ibanGroups().find((g) => g.ibans.some((i) => normalizeIban(i) === norm)) ?? null;
+    };
+
+    const assignIbansToGroup = vi.fn(
+      async (params: { ibans: string[]; groupId?: string; newGroupName?: string }) => {
+        const normalizedIbans = Array.from(
+          new Set(params.ibans.map((i) => normalizeIban(i)).filter(Boolean)),
+        );
+        const movingSet = new Set(normalizedIbans);
+        const current = rules();
+        const existing = current.ibanGroups ?? [];
+        let result: IbanGroup | null = null;
+        let nextGroups: IbanGroup[];
+
+        if (params.groupId) {
+          nextGroups = existing
+            .map((g) => {
+              if (g.id === params.groupId) {
+                result = { ...g, ibans: Array.from(new Set([...g.ibans, ...normalizedIbans])) };
+                return result;
+              }
+              return { ...g, ibans: g.ibans.filter((i) => !movingSet.has(normalizeIban(i))) };
+            })
+            .filter((g) => g.ibans.length > 0);
+        } else {
+          result = {
+            id: `grp_${existing.length + 1}`,
+            name: (params.newGroupName ?? '').trim(),
+            ibans: normalizedIbans,
+          };
+          nextGroups = [
+            result,
+            ...existing
+              .map((g) => ({
+                ...g,
+                ibans: g.ibans.filter((i) => !movingSet.has(normalizeIban(i))),
+              }))
+              .filter((g) => g.ibans.length > 0),
+          ];
+        }
+
+        rules.set({ ...current, ibanGroups: nextGroups });
+        return result;
+      },
+    );
+
     const categoryTree = computed(() => buildCategoryTree(rules().categories));
     const mockState = {
       rules: rules.asReadonly(),
@@ -67,6 +119,8 @@ describe('CategoriesComponent', () => {
       categoryTree,
       flatCategoryOptions: computed(() => flattenCategoryTree(categoryTree())),
       level1Categories: computed(() => categoryTree().map((node) => node.category)),
+      ibanGroups,
+      getIbanGroupForIban,
       getTransactionFileTag: () => null,
       getCategoryFullLabel: (id?: string, fallback = 'Non catégorisé') =>
         getCategoryFullLabel(id, categoryMap(), fallback),
@@ -77,6 +131,7 @@ describe('CategoriesComponent', () => {
       setManualCategoryOverrideBatch,
       setManualCategoryOverride,
       addIgnoredTransferRule,
+      assignIbansToGroup,
       generateId: (prefix = 'id') => `${prefix}_test`,
     };
 
@@ -97,6 +152,7 @@ describe('CategoriesComponent', () => {
       addRulesBatchAndRecategorize,
       updateRulesAndRecategorize,
       setManualCategoryOverrideBatch,
+      assignIbansToGroup,
     };
   }
 
@@ -349,5 +405,129 @@ describe('CategoriesComponent', () => {
     expect(parentIds).not.toContain('alimentation-restaurants-fast-food');
     expect(parentIds).toContain('alimentation-boissons');
     expect(parentIds).toContain('sante');
+  });
+
+  it('permet de regrouper plusieurs IBAN dans un nouveau groupe puis d’ajouter un nouvel IBAN à ce groupe via la popup', async () => {
+    const { component, assignIbansToGroup } = setup([
+      {
+        id: 'r1',
+        date: '2026-09-10',
+        amount: -42,
+        currency: 'EUR',
+        counterpartyIban: 'BE11 1111 1111 1111',
+        counterpartyName: 'PIZZERIA MARIO OLD',
+        details: 'Restaurant',
+        categoryId: 'alimentation-restaurants',
+      },
+      {
+        id: 'r2',
+        date: '2026-10-12',
+        amount: -58,
+        currency: 'EUR',
+        counterpartyIban: 'BE22 2222 2222 2222',
+        counterpartyName: 'PIZZERIA MARIO NEW',
+        details: 'Restaurant',
+        categoryId: 'alimentation-restaurants',
+      },
+      {
+        id: 'r3',
+        date: '2026-11-15',
+        amount: -35,
+        currency: 'EUR',
+        counterpartyIban: 'BE33 3333 3333 3333',
+        counterpartyName: 'MARIO SARL',
+        details: 'Restaurant 3e IBAN',
+        categoryId: 'alimentation-restaurants',
+      },
+    ]);
+
+    component.selectCategory('alimentation-restaurants');
+    component.toggleSingleTx('r1');
+    component.toggleSingleTx('r2');
+
+    // 1. Ouvre la popup de regroupement et crée un nouveau groupe "Pizzeria Mario"
+    component.openIbanGroupModal();
+    expect(component.isIbanGroupModalOpen()).toBe(true);
+    expect(component.ibanGroupModalMode()).toBe('new');
+    expect(component.ibanGroupModalPreview().map((p) => p.iban).sort()).toEqual([
+      'BE11111111111111',
+      'BE22222222222222',
+    ]);
+
+    component.newIbanGroupName.set('Pizzeria Mario');
+    await component.submitIbanGroupModal();
+
+    expect(assignIbansToGroup).toHaveBeenCalledWith({
+      ibans: ['BE11111111111111', 'BE22222222222222'],
+      newGroupName: 'Pizzeria Mario',
+    });
+    expect(component.isIbanGroupModalOpen()).toBe(false);
+    expect(component.selectedIds().size).toBe(0);
+
+    // En vue groupée, r1 et r2 sont consolidées en un seul groupe de -100 €
+    const groupedAfterFirst = component.groupedTransactions();
+    const marioGroup = groupedAfterFirst.find((g) => g.groupType === 'iban_group');
+    expect(marioGroup?.displayLabel).toBe('Pizzeria Mario');
+    expect(marioGroup?.count).toBe(2);
+    expect(marioGroup?.totalSignedAmount).toBe(-100);
+
+    // 2. Ajoute le 3e IBAN (r3) au groupe existant "Pizzeria Mario"
+    component.toggleSingleTx('r3');
+    component.openIbanGroupModal();
+    expect(component.isIbanGroupModalOpen()).toBe(true);
+    const existingGrpId = component.state.ibanGroups()[0].id;
+    component.selectExistingIbanGroup(existingGrpId);
+    expect(component.ibanGroupModalMode()).toBe('existing');
+
+    await component.submitIbanGroupModal();
+    expect(assignIbansToGroup).toHaveBeenLastCalledWith({
+      ibans: ['BE33333333333333'],
+      groupId: existingGrpId,
+    });
+
+    // Recherche par nom du groupe -> retrouve les 3 transactions (-135 €)
+    component.onSearchChange('Pizzeria Mario');
+    expect(component.filteredTransactions().length).toBe(3);
+    expect(component.filteredSummary().outflows).toBe(135);
+  });
+
+  it('ouvre la modale de détail complet d’une transaction depuis l’écran Catégories', () => {
+    const tx: Transaction = {
+      id: 'tx_detail_1',
+      sequenceNumber: '2026-0142',
+      date: '2026-11-20',
+      amount: -64.5,
+      currency: 'EUR',
+      accountIban: 'BE75001744947851',
+      counterpartyIban: 'BE11111111111111',
+      counterpartyName: 'LE BISTRO SRL',
+      merchantName: 'Le Bistro',
+      communication: 'Table 4 anniversaire',
+      details: 'VIREMENT EN EUROS COMMUNICATION : TABLE 4 ANNIVERSAIRE REFERENCE BANQUE : 9999',
+      categoryId: 'alimentation-restaurants',
+      sourceFileId: 'drive_file_123',
+    };
+
+    const { fixture, component } = setup([tx]);
+    component.selectCategory('alimentation-restaurants');
+    fixture.detectChanges();
+
+    component.openTransactionDetail(tx);
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Le Bistro');
+    expect(text).toContain('LE BISTRO SRL');
+    expect(text).toContain('BE11 1111 1111 1111');
+    expect(text).toContain('BE75 0017 4494 7851');
+    expect(text).toContain('Table 4 anniversaire');
+    expect(text).toContain('REFERENCE BANQUE : 9999');
+    expect(text).toContain('2026-0142');
+    expect(text).toContain('drive_file_123');
+    expect(text).toContain('tx_detail_1');
+
+    component.closeTransactionDetail();
+    fixture.detectChanges();
+    expect(component.detailTransaction()).toBeNull();
   });
 });

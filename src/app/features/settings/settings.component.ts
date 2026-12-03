@@ -1007,6 +1007,27 @@ export class SettingsComponent {
         ignoredTransferRules: Array.isArray(parsed.ignoredTransferRules)
           ? parsed.ignoredTransferRules
           : [],
+        ibanGroups: Array.isArray(parsed.ibanGroups)
+          ? parsed.ibanGroups
+              .filter((g) => Boolean(g?.id && g?.name?.trim()))
+              .map((g) => ({
+                id: g.id,
+                name: g.name.trim(),
+                ibans: Array.from(
+                  new Set((Array.isArray(g.ibans) ? g.ibans : []).map((i) => normalizeIban(i)).filter(Boolean)),
+                ),
+              }))
+              .filter((g) => g.ibans.length > 0)
+          : [],
+        fileTags: Array.isArray(parsed.fileTags) ? parsed.fileTags : this.state.rules().fileTags ?? [],
+        importedFileTags:
+          parsed.importedFileTags && typeof parsed.importedFileTags === 'object'
+            ? parsed.importedFileTags
+            : this.state.rules().importedFileTags ?? {},
+        accountFileTags:
+          parsed.accountFileTags && typeof parsed.accountFileTags === 'object'
+            ? parsed.accountFileTags
+            : this.state.rules().accountFileTags ?? {},
       };
 
       await this.state.updateRulesAndRecategorize(

@@ -2,9 +2,11 @@ import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { BudgetStateService } from '../../core/services/budget-state.service';
+import { normalizeIban } from '../../core/services/categorization-engine.service';
 import { ThemeService } from '../../core/services/theme.service';
 import {
   Category,
+  IbanGroup,
   RulesConfig,
   Transaction,
   createDefaultRulesConfig,
@@ -115,6 +117,14 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
       ignoredCount: signal(0).asReadonly(),
       rules: rules.asReadonly(),
       categoryMap,
+      getIbanGroupForIban: (iban?: string | null): IbanGroup | null => {
+        const norm = normalizeIban(iban);
+        if (!norm) return null;
+        return (
+          (rules().ibanGroups ?? []).find((g) => g.ibans.some((i) => normalizeIban(i) === norm)) ??
+          null
+        );
+      },
       getTransactionFileTag: () => null,
       getCategoryFullLabel: (id?: string, fallback = 'Non catégorisé') =>
         getCategoryFullLabel(id, categoryMap(), fallback),
@@ -182,6 +192,90 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
     expect(merchants.map((m) => ({ name: m.name, total: m.total }))).toEqual([
       { name: 'Delhaize', total: 500 },
       { name: 'Le Bistro', total: 100 },
+    ]);
+  });
+
+  it('cumule dans Top 10 des commerçants les dépenses de plusieurs IBAN appartenant au même groupe d’IBAN', () => {
+    const rules = signal<RulesConfig>({
+      ...createDefaultRulesConfig(),
+      ibanGroups: [
+        {
+          id: 'grp_bistro',
+          name: 'Le Bistro',
+          ibans: ['BE11111111111111', 'BE22222222222222'],
+        },
+      ],
+    });
+    const activeTransactions = signal<Transaction[]>([
+      {
+        id: 't1',
+        date: '2026-03-10',
+        amount: -60,
+        currency: 'EUR',
+        counterpartyIban: 'BE11 1111 1111 1111',
+        counterpartyName: 'LE BISTRO OLD',
+        details: 'Dîner',
+        categoryId: 'alimentation-restaurants',
+      },
+      {
+        id: 't2',
+        date: '2026-06-15',
+        amount: -90,
+        currency: 'EUR',
+        counterpartyIban: 'BE22 2222 2222 2222',
+        counterpartyName: 'LE BISTRO NEW SRL',
+        details: 'Dîner',
+        categoryId: 'alimentation-restaurants',
+      },
+    ]);
+
+    const categoryMap = computed(() => {
+      const map = new Map<string, Category>();
+      for (const c of rules().categories) map.set(c.id, c);
+      return map;
+    });
+
+    const mockState = {
+      transactions: activeTransactions.asReadonly(),
+      activeTransactions: activeTransactions.asReadonly(),
+      ignoredCount: signal(0).asReadonly(),
+      rules: rules.asReadonly(),
+      categoryMap,
+      getIbanGroupForIban: (iban?: string | null): IbanGroup | null => {
+        const norm = normalizeIban(iban);
+        if (!norm) return null;
+        return (
+          (rules().ibanGroups ?? []).find((g) => g.ibans.some((i) => normalizeIban(i) === norm)) ??
+          null
+        );
+      },
+      getTransactionFileTag: () => null,
+      getCategoryFullLabel: (id?: string, fallback = 'Non catégorisé') =>
+        getCategoryFullLabel(id, categoryMap(), fallback),
+      getCategoryColor: (id?: string, fallback = '#94a3b8') =>
+        getCategoryEffectiveColor(id, categoryMap(), fallback),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: BudgetStateService, useValue: mockState },
+        { provide: ThemeService, useValue: { isDark: signal(false).asReadonly() } },
+      ],
+    });
+
+    const component = TestBed.runInInjectionContext(() => new DashboardComponent());
+    component.periodMode.set('all');
+
+    const merchants = component.topMerchants();
+    expect(merchants).toEqual([
+      {
+        name: 'Le Bistro',
+        total: 150,
+        count: 2,
+        sharePct: 100,
+        ibanGroupCount: 2,
+      },
     ]);
   });
 });

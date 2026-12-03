@@ -586,4 +586,77 @@ describe('CategorizationEngineService', () => {
     expect(kwDrafts[0].pattern).toBe('PHARMACIE NAMUR');
     expect(kwDrafts[0].selectedTxCount).toBe(1);
   });
+
+  it('consolide plusieurs IBAN via ibanGroups : unifie merchantName, hérite de la catégorie d’un IBAN frère et fusionne dans la vue groupée', () => {
+    const groupedRules: RulesConfig = {
+      ...rules,
+      ibanRules: {
+        ...rules.ibanRules,
+        BE11111111111111: {
+          merchant: 'Ancien Nom Mario',
+          categoryId: 'alimentation-restaurants',
+        },
+      },
+      ibanGroups: [
+        {
+          id: 'grp_mario',
+          name: 'Pizzeria Mario',
+          ibans: ['BE11111111111111', 'BE22222222222222'],
+        },
+      ],
+    };
+
+    const txs: Transaction[] = [
+      {
+        id: 'm1',
+        date: '2026-09-10',
+        amount: -45,
+        currency: 'EUR',
+        counterpartyIban: 'BE11 1111 1111 1111',
+        counterpartyName: 'MARIO SPRL',
+        details: 'Dîner septembre',
+      },
+      {
+        id: 'm2',
+        date: '2026-10-15',
+        amount: -55,
+        currency: 'EUR',
+        counterpartyIban: 'BE22 2222 2222 2222',
+        counterpartyName: 'MARIO NEW SRL',
+        details: 'Dîner octobre (nouvel IBAN)',
+      },
+      {
+        id: 'other',
+        date: '2026-10-20',
+        amount: -30,
+        currency: 'EUR',
+        counterpartyIban: 'BE33 3333 3333 3333',
+        counterpartyName: 'AUTRE RESTO',
+        details: 'Autre restaurant',
+      },
+    ];
+
+    const categorized = service.categorizeAll(txs, groupedRules);
+    // Les deux IBAN du groupe prennent le nom unifié "Pizzeria Mario" et héritent de "Restaurants"
+    expect(categorized[0].merchantName).toBe('Pizzeria Mario');
+    expect(categorized[0].categoryId).toBe('alimentation-restaurants');
+    expect(categorized[1].merchantName).toBe('Pizzeria Mario');
+    expect(categorized[1].categoryId).toBe('alimentation-restaurants');
+    expect(categorized[2].categoryId).toBe(UNCATEGORIZED_ID);
+
+    // En vue groupée, les 2 IBAN sont fusionnés en un seul groupe de -100 €
+    const grouped = service.buildTransactionGroups(categorized, groupedRules.ibanGroups);
+    expect(grouped.length).toBe(2);
+    expect(grouped[0].groupType).toBe('iban_group');
+    expect(grouped[0].ibanGroupId).toBe('grp_mario');
+    expect(grouped[0].displayLabel).toBe('Pizzeria Mario');
+    expect(grouped[0].count).toBe(2);
+    expect(grouped[0].totalSignedAmount).toBe(-100);
+    expect(grouped[0].ibans).toEqual(['BE11111111111111', 'BE22222222222222']);
+
+    // Les brouillons de règles restent par IBAN individuel mais pré-remplissent le nom du groupe
+    const drafts = service.buildRuleDraftsFromTransactions([categorized[0], categorized[1]], groupedRules);
+    expect(drafts.length).toBe(2);
+    expect(drafts.every((d) => d.ruleType === 'iban' && d.merchant === 'Pizzeria Mario')).toBe(true);
+  });
 });

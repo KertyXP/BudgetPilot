@@ -7,6 +7,7 @@ import {
   DriveFileMetadata,
   DriveLoadedFile,
   DriveProject,
+  IbanGroup,
   ProjectFiles,
   RulesConfig,
   Transaction,
@@ -377,6 +378,26 @@ export class GoogleDriveService {
           }))
         : fallback.categories;
 
+    const ibanGroups: IbanGroup[] = Array.isArray(raw.ibanGroups)
+      ? raw.ibanGroups
+          .filter((g) => Boolean(g?.id && g?.name?.trim()))
+          .map((g) => {
+            const uniqueIbans = Array.from(
+              new Set(
+                (Array.isArray(g.ibans) ? g.ibans : [])
+                  .map((iban) => (typeof iban === 'string' ? iban.replace(/\s+/g, '').toUpperCase() : ''))
+                  .filter(Boolean),
+              ),
+            );
+            return {
+              id: g.id,
+              name: g.name.trim(),
+              ibans: uniqueIbans,
+            };
+          })
+          .filter((g) => g.ibans.length > 0)
+      : [];
+
     return {
       categories,
       ibanRules: raw.ibanRules && typeof raw.ibanRules === 'object' ? raw.ibanRules : {},
@@ -384,6 +405,7 @@ export class GoogleDriveService {
       ignoredTransferRules: Array.isArray(raw.ignoredTransferRules)
         ? raw.ignoredTransferRules
         : [],
+      ibanGroups,
       fileTags: Array.isArray(raw.fileTags)
         ? raw.fileTags.filter((t) => Boolean(t?.id && t?.name)).map((t) => ({
             id: t.id,
