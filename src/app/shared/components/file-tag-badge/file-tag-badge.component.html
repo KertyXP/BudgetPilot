@@ -1,0 +1,9 @@
+<span
+  class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px]"
+  [class]="semibold() ? 'font-semibold' : 'font-medium'"
+  [style.background-color]="tag().color + '1a'"
+  [style.color]="tag().color"
+>
+  <span class="h-1.5 w-1.5 rounded-full" [style.background-color]="tag().color"></span>
+  {{ tag().name }}
+</span>

@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { BudgetStateService } from '../../core/services/budget-state.service';
@@ -23,6 +24,10 @@ import {
   getCategoryEffectiveColor,
   getCategoryFullLabel,
 } from '../../models';
+import { CategoryFormModalComponent } from './components/category-form-modal/category-form-modal.component';
+import { CategorySidebarComponent } from './components/category-sidebar/category-sidebar.component';
+import { IbanGroupModalComponent } from './components/iban-group-modal/iban-group-modal.component';
+import { RuleBuilderModalComponent } from './components/rule-builder-modal/rule-builder-modal.component';
 import { INTERACCOUNT_CATEGORY_ID, TransactionsComponent } from './transactions.component';
 
 describe('TransactionsComponent', () => {
@@ -48,9 +53,7 @@ describe('TransactionsComponent', () => {
     });
 
     const engine = new CategorizationEngineService();
-    const activeTransactions = computed(() =>
-      transactions().filter((tx) => !tx.ignoredTransfer),
-    );
+    const activeTransactions = computed(() => transactions().filter((tx) => !tx.ignoredTransfer));
     const interAccountTransactions = computed(() =>
       transactions().filter((tx) => Boolean(tx.ignoredTransfer)),
     );
@@ -246,7 +249,7 @@ describe('TransactionsComponent', () => {
   });
 
   it('permet de rechercher "Amazon" ou "pharmacie", cocher plusieurs IBAN et créer un lot de règles vers une catégorie', async () => {
-    const { component, addRulesBatchAndRecategorize } = setup([
+    const { fixture, component, addRulesBatchAndRecategorize } = setup([
       {
         id: 'ph1',
         date: '2026-11-10',
@@ -288,21 +291,23 @@ describe('TransactionsComponent', () => {
     expect(component.selectionSummary().ibanCount).toBe(2);
 
     component.openRuleModal();
+    fixture.detectChanges();
     expect(component.isRuleModalOpen()).toBe(true);
-    expect(component.ruleDrafts().length).toBe(2);
-    expect(component.ruleDrafts().every((d) => d.ruleType === 'iban')).toBe(true);
+
+    const ruleModal = fixture.debugElement.query(By.directive(RuleBuilderModalComponent))
+      .componentInstance as RuleBuilderModalComponent;
+    expect(ruleModal.ruleDrafts().length).toBe(2);
+    expect(ruleModal.ruleDrafts().every((d) => d.ruleType === 'iban')).toBe(true);
 
     // 3. Choisit "Pharmacie" et valide le lot -> 2 règles IBAN créées atomiquement
-    component.modalCategoryId = 'sante-pharmacie';
-    await component.submitRuleModal();
+    ruleModal.modalCategoryId = 'sante-pharmacie';
+    ruleModal.submit();
+    await fixture.whenStable();
 
     expect(addRulesBatchAndRecategorize).toHaveBeenCalledTimes(1);
     const [entries] = addRulesBatchAndRecategorize.mock.calls[0];
     expect(entries).toHaveLength(2);
-    expect(entries.map((e) => e.pattern).sort()).toEqual([
-      'BE11111111111111',
-      'BE22222222222222',
-    ]);
+    expect(entries.map((e) => e.pattern).sort()).toEqual(['BE11111111111111', 'BE22222222222222']);
     expect(entries.every((e) => e.ruleType === 'iban' && e.categoryId === 'sante-pharmacie')).toBe(
       true,
     );
@@ -311,7 +316,7 @@ describe('TransactionsComponent', () => {
   });
 
   it('pré-remplit le mode "1 seule règle mot-clé" avec le texte recherché (ex. Amazon)', async () => {
-    const { component, addRulesBatchAndRecategorize } = setup([
+    const { fixture, component, addRulesBatchAndRecategorize } = setup([
       {
         id: 'amz1',
         date: '2026-11-15',
@@ -337,14 +342,19 @@ describe('TransactionsComponent', () => {
 
     component.toggleSelectAllFiltered();
     component.openRuleModal();
-    component.ruleBuilderMode.set('single_keyword');
+    fixture.detectChanges();
 
-    expect(component.singleKwPattern).toBe('Amazon');
-    expect(component.singleKwMerchant).toBe('Amazon');
-    expect(component.singleKeywordMatchStats().totalMatches).toBe(2);
+    const ruleModal = fixture.debugElement.query(By.directive(RuleBuilderModalComponent))
+      .componentInstance as RuleBuilderModalComponent;
+    ruleModal.ruleBuilderMode.set('single_keyword');
 
-    component.modalCategoryId = 'loisirs-shopping-achats';
-    await component.submitRuleModal();
+    expect(ruleModal.singleKwPattern).toBe('Amazon');
+    expect(ruleModal.singleKwMerchant).toBe('Amazon');
+    expect(ruleModal.singleKeywordMatchStats().totalMatches).toBe(2);
+
+    ruleModal.modalCategoryId = 'loisirs-shopping-achats';
+    ruleModal.submit();
+    await fixture.whenStable();
 
     expect(addRulesBatchAndRecategorize).toHaveBeenCalledWith(
       [
@@ -361,22 +371,31 @@ describe('TransactionsComponent', () => {
   });
 
   it('permet de modifier une catégorie et d’ajouter une sous-catégorie depuis le menu "..."', async () => {
-    const { component, updateRulesAndRecategorize } = setup([]);
+    const { fixture, component, updateRulesAndRecategorize } = setup([]);
     const sante = component.state.categoryMap().get('sante')!;
     expect(sante).toBeTruthy();
 
+    const sidebar = fixture.debugElement.query(By.directive(CategorySidebarComponent))
+      .componentInstance as CategorySidebarComponent;
+
     // 1. Ouvre le menu "..." puis ajoute une sous-catégorie sous "Santé"
-    component.toggleCategoryMenu(sante, new MouseEvent('click'));
-    expect(component.openCategoryMenu()?.category.id).toBe('sante');
+    sidebar.toggleCategoryMenu(sante, new MouseEvent('click'));
+    expect(sidebar.openCategoryMenu()?.category.id).toBe('sante');
 
-    component.openAddSubcategoryModal(sante);
-    expect(component.openCategoryMenu()).toBeNull();
+    sidebar.onAddSubcategory(sante);
+    fixture.detectChanges();
+    expect(sidebar.openCategoryMenu()).toBeNull();
     expect(component.isCategoryModalOpen()).toBe(true);
-    expect(component.catFormParentId).toBe('sante');
-    expect(component.catFormColor).toBe(sante.color);
 
-    component.catFormName = 'Dentiste';
-    await component.saveCategoryModal();
+    let catModal = fixture.debugElement.query(By.directive(CategoryFormModalComponent))
+      .componentInstance as CategoryFormModalComponent;
+    expect(catModal.parentId).toBe('sante');
+    expect(catModal.color).toBe(sante.color);
+
+    catModal.name = 'Dentiste';
+    catModal.submit();
+    await fixture.whenStable();
+    fixture.detectChanges();
 
     expect(updateRulesAndRecategorize).toHaveBeenCalledTimes(1);
     expect(component.isCategoryModalOpen()).toBe(false);
@@ -385,11 +404,16 @@ describe('TransactionsComponent', () => {
     expect(createdSub?.parentId).toBe('sante');
 
     // 2. Modifie la sous-catégorie fraîchement créée (nom + couleur)
-    component.openEditCategoryModal(createdSub!);
-    expect(component.editingCategoryId()).toBe(createdSub!.id);
-    component.catFormName = 'Dentiste & Orthodontie';
-    component.catFormColor = '#10b981';
-    await component.saveCategoryModal();
+    sidebar.onEditCategory(createdSub!);
+    fixture.detectChanges();
+
+    catModal = fixture.debugElement.query(By.directive(CategoryFormModalComponent))
+      .componentInstance as CategoryFormModalComponent;
+    expect(catModal.editingCategory()?.id).toBe(createdSub!.id);
+    catModal.name = 'Dentiste & Orthodontie';
+    catModal.color = '#10b981';
+    catModal.submit();
+    await fixture.whenStable();
 
     expect(updateRulesAndRecategorize).toHaveBeenCalledTimes(2);
     const updatedSub = component.state.categoryMap().get(createdSub!.id);
@@ -399,7 +423,7 @@ describe('TransactionsComponent', () => {
   });
 
   it('permet à une sous-catégorie d’héberger ses propres sous-catégories, agrège les totaux et empêche les cycles', async () => {
-    const { component } = setup([
+    const { fixture, component } = setup([
       {
         id: 't_fast',
         date: '2026-11-20',
@@ -416,9 +440,15 @@ describe('TransactionsComponent', () => {
 
     // 1. Ajoute une sous-sous-catégorie "Fast-food" sous la sous-catégorie "Restaurants"
     component.openAddSubcategoryModal(resto);
-    expect(component.catFormParentId).toBe('alimentation-restaurants');
-    component.catFormName = 'Fast-food';
-    await component.saveCategoryModal();
+    fixture.detectChanges();
+
+    let catModal = fixture.debugElement.query(By.directive(CategoryFormModalComponent))
+      .componentInstance as CategoryFormModalComponent;
+    expect(catModal.parentId).toBe('alimentation-restaurants');
+    catModal.name = 'Fast-food';
+    catModal.submit();
+    await fixture.whenStable();
+    fixture.detectChanges();
 
     const fastFood = component.state.categoryMap().get('alimentation-restaurants-fast-food');
     expect(fastFood).toBeTruthy();
@@ -445,7 +475,10 @@ describe('TransactionsComponent', () => {
 
     // 4. Éditer "Restaurants" exclut "Restaurants" et "Fast-food" des parents possibles (anti-cycle)
     component.openEditCategoryModal(resto);
-    const parentIds = component.availableCategoryParents().map((o) => o.category.id);
+    fixture.detectChanges();
+    catModal = fixture.debugElement.query(By.directive(CategoryFormModalComponent))
+      .componentInstance as CategoryFormModalComponent;
+    const parentIds = catModal.availableParents().map((o) => o.category.id);
     expect(parentIds).not.toContain('alimentation-restaurants');
     expect(parentIds).not.toContain('alimentation-restaurants-fast-food');
     expect(parentIds).toContain('alimentation-boissons');
@@ -453,7 +486,7 @@ describe('TransactionsComponent', () => {
   });
 
   it('permet de regrouper plusieurs IBAN dans un nouveau groupe puis d’ajouter un nouvel IBAN à ce groupe via la popup', async () => {
-    const { component, assignIbansToGroup } = setup([
+    const { fixture, component, assignIbansToGroup } = setup([
       {
         id: 'r1',
         date: '2026-09-10',
@@ -492,15 +525,23 @@ describe('TransactionsComponent', () => {
 
     // 1. Ouvre la popup de regroupement et crée un nouveau groupe "Pizzeria Mario"
     component.openIbanGroupModal();
+    fixture.detectChanges();
     expect(component.isIbanGroupModalOpen()).toBe(true);
-    expect(component.ibanGroupModalMode()).toBe('new');
-    expect(component.ibanGroupModalPreview().map((p) => p.iban).sort()).toEqual([
-      'BE11111111111111',
-      'BE22222222222222',
-    ]);
 
-    component.newIbanGroupName.set('Pizzeria Mario');
-    await component.submitIbanGroupModal();
+    let ibanModal = fixture.debugElement.query(By.directive(IbanGroupModalComponent))
+      .componentInstance as IbanGroupModalComponent;
+    expect(ibanModal.mode()).toBe('new');
+    expect(
+      ibanModal
+        .preview()
+        .map((p) => p.iban)
+        .sort(),
+    ).toEqual(['BE11111111111111', 'BE22222222222222']);
+
+    ibanModal.newGroupName.set('Pizzeria Mario');
+    ibanModal.submit();
+    await fixture.whenStable();
+    fixture.detectChanges();
 
     expect(assignIbansToGroup).toHaveBeenCalledWith({
       ibans: ['BE11111111111111', 'BE22222222222222'],
@@ -519,12 +560,18 @@ describe('TransactionsComponent', () => {
     // 2. Ajoute le 3e IBAN (r3) au groupe existant "Pizzeria Mario"
     component.toggleSingleTx('r3');
     component.openIbanGroupModal();
+    fixture.detectChanges();
     expect(component.isIbanGroupModalOpen()).toBe(true);
-    const existingGrpId = component.state.ibanGroups()[0].id;
-    component.selectExistingIbanGroup(existingGrpId);
-    expect(component.ibanGroupModalMode()).toBe('existing');
 
-    await component.submitIbanGroupModal();
+    ibanModal = fixture.debugElement.query(By.directive(IbanGroupModalComponent))
+      .componentInstance as IbanGroupModalComponent;
+    const existingGrpId = component.state.ibanGroups()[0].id;
+    ibanModal.selectExistingGroup(existingGrpId);
+    expect(ibanModal.mode()).toBe('existing');
+
+    ibanModal.submit();
+    await fixture.whenStable();
+
     expect(assignIbansToGroup).toHaveBeenLastCalledWith({
       ibans: ['BE33333333333333'],
       groupId: existingGrpId,
@@ -749,7 +796,7 @@ describe('TransactionsComponent', () => {
   });
 
   it('permet de créer des règles intercompte IBAN et mots-clés depuis la modale de création de règles', async () => {
-    const { component, addInterAccountRulesBatch, addRulesBatchAndRecategorize } = setup([
+    const { fixture, component, addInterAccountRulesBatch, addRulesBatchAndRecategorize } = setup([
       {
         id: 'ic_iban_1',
         date: '2026-11-10',
@@ -774,13 +821,20 @@ describe('TransactionsComponent', () => {
     // 1. Mode lot (IBAN + mot-clé) vers les règles intercompte
     component.toggleSelectAllFiltered();
     component.openRuleModal();
-    expect(component.ruleTargetAction()).toBe('categorize');
-    expect(component.canSubmitRuleModal()).toBe(false);
+    fixture.detectChanges();
 
-    component.ruleTargetAction.set('interaccount');
-    expect(component.canSubmitRuleModal()).toBe(true);
+    let ruleModal = fixture.debugElement.query(By.directive(RuleBuilderModalComponent))
+      .componentInstance as RuleBuilderModalComponent;
+    expect(ruleModal.ruleTargetAction()).toBe('categorize');
+    expect(ruleModal.canSubmit()).toBe(false);
 
-    await component.submitRuleModal();
+    ruleModal.ruleTargetAction.set('interaccount');
+    expect(ruleModal.canSubmit()).toBe(true);
+
+    ruleModal.submit();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
     expect(addRulesBatchAndRecategorize).not.toHaveBeenCalled();
     expect(addInterAccountRulesBatch).toHaveBeenCalledTimes(1);
     const [batchRules] = addInterAccountRulesBatch.mock.calls[0];
@@ -803,12 +857,18 @@ describe('TransactionsComponent', () => {
 
     // 2. Mode "1 seule règle mot-clé" vers intercompte
     component.openRuleModalForTransactions([component.filteredTransactions()[0]]);
-    component.ruleTargetAction.set('interaccount');
-    component.ruleBuilderMode.set('single_keyword');
-    component.singleKwPattern = 'épargne';
-    component.singleKwMerchant = 'Transferts épargne';
+    fixture.detectChanges();
 
-    await component.submitRuleModal();
+    ruleModal = fixture.debugElement.query(By.directive(RuleBuilderModalComponent))
+      .componentInstance as RuleBuilderModalComponent;
+    ruleModal.ruleTargetAction.set('interaccount');
+    ruleModal.ruleBuilderMode.set('single_keyword');
+    ruleModal.singleKwPattern = 'épargne';
+    ruleModal.singleKwMerchant = 'Transferts épargne';
+
+    ruleModal.submit();
+    await fixture.whenStable();
+
     expect(addInterAccountRulesBatch).toHaveBeenCalledTimes(2);
     expect(addInterAccountRulesBatch).toHaveBeenLastCalledWith([
       {

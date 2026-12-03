@@ -1,0 +1,350 @@
+<app-modal-dialog title="Créer un jeu de règles" maxWidth="3xl" (closed)="closed.emit()">
+  <p modalSubtitle class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+    Basé sur <strong>{{ sourceTransactions().length }}</strong> transaction(s) — toutes les règles
+    créées seront synchronisées sur Google Drive et appliquées immédiatement.
+  </p>
+
+  <div class="space-y-5">
+    <!-- Étape 1 : Action cible (Catégoriser ou Intercompte) -->
+    <div class="space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <label class="text-xs font-semibold text-slate-700 dark:text-slate-200">
+          1. Action pour toutes ces règles
+        </label>
+        <div
+          class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800"
+        >
+          <button
+            type="button"
+            (click)="ruleTargetAction.set('categorize')"
+            class="rounded-lg px-3 py-1 text-xs font-semibold transition"
+            [class]="
+              ruleTargetAction() === 'categorize'
+                ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
+                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+            "
+          >
+            Catégoriser
+          </button>
+          <button
+            type="button"
+            (click)="ruleTargetAction.set('interaccount')"
+            class="rounded-lg px-3 py-1 text-xs font-semibold transition"
+            [class]="
+              ruleTargetAction() === 'interaccount'
+                ? 'bg-sky-600 text-white shadow-xs'
+                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+            "
+          >
+            Marquer comme intercompte
+          </button>
+        </div>
+      </div>
+
+      @if (ruleTargetAction() === 'categorize') {
+        <select
+          [(ngModel)]="modalCategoryId"
+          aria-label="Catégorie cible"
+          class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+        >
+          <option value="" disabled>Choisir une catégorie…</option>
+          @for (opt of categoryOptions(); track opt.category.id) {
+            <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
+          }
+        </select>
+      } @else {
+        <div
+          class="rounded-xl border border-sky-200 bg-sky-50/80 px-3.5 py-2.5 text-xs text-sky-900 dark:border-sky-900/70 dark:bg-sky-950/40 dark:text-sky-200"
+        >
+          Les opérations correspondantes (présentes et futures) seront classées comme
+          <strong>transactions intercompte</strong> : affichées dans l’onglet
+          <strong>Intercomptes</strong> du tableau de bord et dans Transactions, et gérables dans
+          <strong>Configuration → Intercomptes</strong>.
+        </div>
+      }
+    </div>
+
+    <!-- Étape 2 : Choix du mode (Multi-règles IBAN/motifs vs 1 seule règle mot-clé) -->
+    <div>
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">
+          2. Règles à enregistrer
+        </span>
+        <div
+          class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800"
+        >
+          <button
+            type="button"
+            (click)="ruleBuilderMode.set('batch')"
+            class="rounded-lg px-3 py-1 text-xs font-semibold transition"
+            [class]="
+              ruleBuilderMode() === 'batch'
+                ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
+                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+            "
+          >
+            Par IBAN & motifs ({{ ruleDrafts().length }})
+          </button>
+          <button
+            type="button"
+            (click)="ruleBuilderMode.set('single_keyword')"
+            class="rounded-lg px-3 py-1 text-xs font-semibold transition"
+            [class]="
+              ruleBuilderMode() === 'single_keyword'
+                ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-900 dark:text-indigo-300'
+                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+            "
+          >
+            1 seule règle mot-clé
+          </button>
+        </div>
+      </div>
+
+      @if (ruleBuilderMode() === 'batch') {
+        <p class="mb-3 text-xs text-slate-500 dark:text-slate-400">
+          Chaque IBAN distinct crée sa propre règle IBAN vers la catégorie choisie (idéal pour
+          plusieurs restaurants ou pharmacies). Les paiements carte sans IBAN créent une règle par
+          mot-clé éditable.
+        </p>
+
+        <div class="space-y-2.5">
+          @for (draft of ruleDrafts(); track draft.id; let i = $index) {
+            <div
+              class="rounded-2xl border p-3 transition"
+              [class]="
+                draft.enabled
+                  ? 'border-slate-200 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/50'
+                  : 'border-slate-100 bg-slate-50/30 opacity-55 dark:border-slate-800 dark:bg-slate-900'
+              "
+            >
+              <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-12 sm:items-end">
+                <!-- Checkbox + Type -->
+                <div class="flex items-center gap-2 sm:col-span-3">
+                  <input
+                    type="checkbox"
+                    [(ngModel)]="draft.enabled"
+                    [name]="'draft_en_' + i"
+                    class="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  />
+                  <div class="min-w-0 flex-1">
+                    <label class="mb-0.5 block text-[10px] font-medium text-slate-500">
+                      Type
+                    </label>
+                    <select
+                      [(ngModel)]="draft.ruleType"
+                      (ngModelChange)="onDraftTypeChanged(draft, $event)"
+                      [name]="'draft_type_' + i"
+                      class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                    >
+                      @if (draft.iban) {
+                        <option value="iban">IBAN</option>
+                      }
+                      <option value="keyword">Mot-clé</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Motif / IBAN -->
+                <div class="sm:col-span-5">
+                  <div class="mb-0.5 flex items-center justify-between">
+                    <label class="text-[10px] font-medium text-slate-500">
+                      {{ draft.ruleType === 'iban' ? 'IBAN cible' : 'Mot-clé / Motif' }}
+                    </label>
+                    @if (draft.ruleType === 'keyword') {
+                      <label
+                        class="inline-flex cursor-pointer items-center gap-1 text-[10px] text-slate-500"
+                      >
+                        <input
+                          type="checkbox"
+                          [(ngModel)]="draft.isRegex"
+                          [name]="'draft_rx_' + i"
+                          class="rounded border-slate-300 text-indigo-600"
+                        />
+                        Regex
+                      </label>
+                    }
+                  </div>
+                  <input
+                    type="text"
+                    [(ngModel)]="draft.pattern"
+                    [name]="'draft_pat_' + i"
+                    [readonly]="draft.ruleType === 'iban'"
+                    class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 read-only:bg-slate-100 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:read-only:bg-slate-800/70"
+                  />
+                </div>
+
+                <!-- Nom commerçant -->
+                <div class="sm:col-span-4">
+                  <label class="mb-0.5 block text-[10px] font-medium text-slate-500">
+                    Nom du commerçant
+                  </label>
+                  <input
+                    type="text"
+                    [(ngModel)]="draft.merchant"
+                    [name]="'draft_merch_' + i"
+                    placeholder="Nom propre…"
+                    class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div
+                class="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400"
+              >
+                <span>
+                  <strong>{{ draftProjectMatchCount(draft) }}</strong> opération(s)
+                  correspondante(s) dans le budget
+                </span>
+                @if (draft.alreadyExists) {
+                  <span
+                    class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                  >
+                    Règle existante (sera mise à jour)
+                  </span>
+                }
+                @if (draft.enabled && draft.pattern.trim() && draftProjectMatchCount(draft) === 0) {
+                  <span class="font-semibold text-rose-600 dark:text-rose-400">
+                    Aucune correspondance
+                  </span>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      } @else {
+        <!-- Mode 1 seule règle mot-clé -->
+        <div
+          class="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-800/50"
+        >
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            Créez une seule règle par mot-clé (ex. « Amazon » ou « Pharmacie ») qui s’appliquera
+            automatiquement à toutes les opérations présentes et futures contenant ce texte.
+          </p>
+
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <div class="mb-1 flex items-center justify-between">
+                <label class="text-xs font-medium text-slate-600 dark:text-slate-300">
+                  Mot-clé ou Regex
+                </label>
+                <label
+                  class="inline-flex cursor-pointer items-center gap-1 text-[11px] text-slate-500"
+                >
+                  <input
+                    type="checkbox"
+                    [(ngModel)]="singleKwIsRegex"
+                    class="rounded border-slate-300 text-indigo-600"
+                  />
+                  Regex
+                </label>
+              </div>
+              <input
+                type="text"
+                [(ngModel)]="singleKwPattern"
+                placeholder="Ex : Amazon, Pharmacie…"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              />
+            </div>
+
+            <div>
+              <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-300">
+                Nom du commerçant
+              </label>
+              <input
+                type="text"
+                [(ngModel)]="singleKwMerchant"
+                placeholder="Ex : Amazon"
+                class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              />
+            </div>
+          </div>
+
+          <div class="text-xs text-slate-600 dark:text-slate-300">
+            @if (singleKwPattern.trim()) {
+              @let singleStats = singleKeywordMatchStats();
+              @if (singleStats.invalidRegex) {
+                <span class="font-semibold text-rose-600 dark:text-rose-400">
+                  Expression régulière invalide.
+                </span>
+              } @else {
+                Correspond à
+                <strong class="text-indigo-600 dark:text-indigo-400">
+                  {{ singleStats.totalMatches }}
+                </strong>
+                opération(s) dans le budget (dont
+                <strong>{{ singleStats.selectedMatches }}</strong> /
+                {{ sourceTransactions().length }} sélectionnée(s)).
+              }
+            } @else {
+              <span class="text-slate-400">Saisissez un motif pour voir les correspondances.</span>
+            }
+          </div>
+        </div>
+      }
+    </div>
+
+    <!-- Option si des transactions sélectionnées étaient forcées manuellement -->
+    @if (ruleTargetAction() === 'categorize' && manualOverrideCount() > 0) {
+      <label
+        class="flex cursor-pointer items-center gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50/60 px-3.5 py-2.5 text-xs text-indigo-900 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-200"
+      >
+        <input
+          type="checkbox"
+          [(ngModel)]="clearManualOverridesOnSave"
+          class="h-4 w-4 rounded border-indigo-300 text-indigo-600"
+        />
+        <span>
+          Appliquer aussi les nouvelles règles aux
+          <strong>{{ manualOverrideCount() }}</strong> transaction(s) précédemment forcée(s)
+          manuellement
+        </span>
+      </label>
+    }
+  </div>
+
+  <!-- Pied de modale -->
+  <div modalFooter class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <p class="text-xs text-slate-600 dark:text-slate-300">
+      @if (ruleTargetAction() === 'interaccount') {
+        <strong>{{ actionRuleCount() }}</strong> règle(s) →
+        <span class="font-semibold text-sky-700 dark:text-sky-300"> Transactions intercompte </span>
+      } @else if (modalCategoryId) {
+        <strong>{{ actionRuleCount() }}</strong> règle(s) →
+        <span class="font-semibold text-slate-900 dark:text-white">
+          {{ getCategoryLabel(modalCategoryId) }}
+        </span>
+      } @else {
+        Sélectionnez une catégorie cible pour continuer.
+      }
+    </p>
+
+    <div class="flex items-center justify-end gap-2">
+      <button
+        type="button"
+        (click)="closed.emit()"
+        class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+      >
+        Annuler
+      </button>
+      <button
+        type="button"
+        (click)="submit()"
+        [disabled]="!canSubmit() || isSaving()"
+        class="rounded-xl px-5 py-2 text-xs font-semibold text-white shadow-xs transition disabled:cursor-not-allowed disabled:opacity-50"
+        [class]="
+          ruleTargetAction() === 'interaccount'
+            ? 'bg-sky-600 hover:bg-sky-500'
+            : 'bg-indigo-600 hover:bg-indigo-500'
+        "
+      >
+        @if (isSaving()) {
+          Enregistrement…
+        } @else if (ruleTargetAction() === 'interaccount') {
+          Marquer intercompte ({{ actionRuleCount() }} règle(s))
+        } @else {
+          Enregistrer {{ actionRuleCount() }} règle(s)
+        }
+      </button>
+    </div>
+  </div>
+</app-modal-dialog>
