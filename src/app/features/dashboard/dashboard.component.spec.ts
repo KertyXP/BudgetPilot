@@ -13,7 +13,11 @@ import {
   getCategoryEffectiveColor,
   getCategoryFullLabel,
 } from '../../models';
-import { DashboardComponent, computeRollingYearWindow } from './dashboard.component';
+import {
+  DashboardComponent,
+  computeRollingMonthWindow,
+  computeRollingYearWindow,
+} from './dashboard.component';
 
 describe('DashboardComponent - moyenne mensuelle sur la dernière année', () => {
   it('calcule une fenêtre glissante exacte de 12 mois avec diviseur = 12 quand l’historique dépasse 1 an', () => {
@@ -146,6 +150,7 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
     });
 
     const component = TestBed.runInInjectionContext(() => new DashboardComponent());
+    component.rollingAnchorMonth.set('2026-12');
     component.periodMode.set('last12m_avg');
 
     expect(component.isMonthlyAverageMode()).toBe(true);
@@ -438,5 +443,116 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
     component.toggleInterAccountSlice('Compte épargne');
     expect(component.selectedInterAccountGroup()).toBe('Compte épargne');
     expect(component.filteredInterAccountTransactions()).toHaveLength(2);
+  });
+
+  it('navigue entre périodes précédente et suivante (année, trimestre, mois, plage personnalisée)', () => {
+    const rules = signal<RulesConfig>(createDefaultRulesConfig());
+    const categoryMap = computed(() => {
+      const map = new Map<string, Category>();
+      for (const c of rules().categories) map.set(c.id, c);
+      return map;
+    });
+
+    const mockState = {
+      transactions: signal<Transaction[]>([]).asReadonly(),
+      activeTransactions: signal<Transaction[]>([]).asReadonly(),
+      interAccountTransactions: signal<Transaction[]>([]).asReadonly(),
+      interAccountCount: signal(0).asReadonly(),
+      rules: rules.asReadonly(),
+      categoryMap,
+      getIbanGroupForIban: () => null,
+      getTransactionFileTag: () => null,
+      getCategoryFullLabel: (id?: string, fallback = 'Non catégorisé') =>
+        getCategoryFullLabel(id, categoryMap(), fallback),
+      getCategoryColor: (id?: string, fallback = '#94a3b8') =>
+        getCategoryEffectiveColor(id, categoryMap(), fallback),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: BudgetStateService, useValue: mockState },
+        { provide: ThemeService, useValue: { isDark: signal(false).asReadonly() } },
+      ],
+    });
+
+    const component = TestBed.runInInjectionContext(() => new DashboardComponent());
+
+    // Année
+    component.periodMode.set('year');
+    component.selectedYear.set(2026);
+    expect(component.canNavigatePeriod()).toBe(true);
+    component.navigatePeriod(-1);
+    expect(component.selectedYear()).toBe(2025);
+    component.navigatePeriod(1);
+    expect(component.selectedYear()).toBe(2026);
+
+    // Trimestre (changement d'année T1 -> T4 et T4 -> T1)
+    component.periodMode.set('quarter');
+    component.selectedYear.set(2026);
+    component.selectedQuarter.set(1);
+    component.navigatePeriod(-1);
+    expect(component.selectedYear()).toBe(2025);
+    expect(component.selectedQuarter()).toBe(4);
+    component.navigatePeriod(1);
+    expect(component.selectedYear()).toBe(2026);
+    expect(component.selectedQuarter()).toBe(1);
+
+    // Mois (changement d'année janv. -> déc. et déc. -> janv.)
+    component.periodMode.set('month');
+    component.selectedMonth.set('2026-01');
+    component.navigatePeriod(-1);
+    expect(component.selectedMonth()).toBe('2025-12');
+    expect(component.selectedYear()).toBe(2025);
+    expect(component.selectedQuarter()).toBe(4);
+    component.navigatePeriod(1);
+    expect(component.selectedMonth()).toBe('2026-01');
+    expect(component.selectedYear()).toBe(2026);
+    expect(component.selectedQuarter()).toBe(1);
+
+    // Plage personnalisée (décalage par la durée de la plage)
+    component.periodMode.set('custom');
+    component.customFrom.set('2026-03-01');
+    component.customTo.set('2026-03-10');
+    component.navigatePeriod(1);
+    expect(component.customFrom()).toBe('2026-03-11');
+    expect(component.customTo()).toBe('2026-03-20');
+    component.navigatePeriod(-1);
+    expect(component.customFrom()).toBe('2026-03-01');
+    expect(component.customTo()).toBe('2026-03-10');
+
+    // Moyenne par mois (fenêtre glissante 12 mois navigable mois par mois)
+    component.periodMode.set('last12m_avg');
+    component.rollingAnchorMonth.set('2026-12');
+    expect(component.canNavigatePeriod()).toBe(true);
+    expect(component.rollingYearWindow()).toEqual({
+      from: '2025-12-01',
+      to: '2026-11-30',
+      monthsDivisor: 12,
+    });
+    component.navigatePeriod(-1);
+    expect(component.rollingAnchorMonth()).toBe('2026-11');
+    expect(component.rollingYearWindow()).toEqual({
+      from: '2025-11-01',
+      to: '2026-10-31',
+      monthsDivisor: 12,
+    });
+    component.navigatePeriod(1);
+    component.navigatePeriod(1);
+    expect(component.rollingAnchorMonth()).toBe('2027-01');
+    expect(component.rollingYearWindow()).toEqual({
+      from: '2026-01-01',
+      to: '2026-12-31',
+      monthsDivisor: 12,
+    });
+    expect(computeRollingMonthWindow('2024-03')).toEqual({
+      from: '2023-03-01',
+      to: '2024-02-29',
+      monthsDivisor: 12,
+    });
+
+    // Mode non navigable
+    component.periodMode.set('all');
+    expect(component.canNavigatePeriod()).toBe(false);
   });
 });

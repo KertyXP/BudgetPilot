@@ -29,6 +29,36 @@ import {
   parseTransactionPreview,
 } from '../../models';
 
+const FR_MONTHS_LONG = [
+  'Janvier',
+  'Février',
+  'Mars',
+  'Avril',
+  'Mai',
+  'Juin',
+  'Juillet',
+  'Août',
+  'Septembre',
+  'Octobre',
+  'Novembre',
+  'Décembre',
+];
+
+const FR_MONTHS_SHORT = [
+  'janv.',
+  'févr.',
+  'mars',
+  'avr.',
+  'mai',
+  'juin',
+  'juil.',
+  'août',
+  'sept.',
+  'oct.',
+  'nov.',
+  'déc.',
+];
+
 export type PeriodMode = 'month' | 'quarter' | 'year' | 'last12m_avg' | 'all' | 'custom';
 export type DashboardTab = 'expenses' | 'income' | 'interaccount';
 
@@ -36,6 +66,48 @@ export interface RollingYearWindow {
   from: string;
   to: string;
   monthsDivisor: number;
+}
+
+/**
+ * Calcule une fenêtre glissante de 12 mois calendaires complets se terminant juste avant `anchorMonth`
+ * (par ex. pour `anchorMonth = '2026-12'`, couvre du `2025-12-01` au `2026-11-30`).
+ */
+export function computeRollingMonthWindow(
+  anchorMonth: string,
+  allDates: string[] = [],
+): RollingYearWindow {
+  const match = /^(\d{4})-(\d{2})$/.exec(anchorMonth);
+  const now = new Date();
+  const year = match ? Number(match[1]) : now.getUTCFullYear();
+  const month = match ? Number(match[2]) : now.getUTCMonth() + 1;
+
+  const startDate = new Date(Date.UTC(year - 1, month - 1, 1));
+  const endDate = new Date(Date.UTC(year, month - 1, 0));
+  const from = startDate.toISOString().slice(0, 10);
+  const to = endDate.toISOString().slice(0, 10);
+
+  const validDates = allDates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+  if (validDates.length === 0) {
+    return { from, to, monthsDivisor: 12 };
+  }
+
+  let earliest = validDates[0];
+  for (const d of validDates) {
+    if (d < earliest) earliest = d;
+  }
+
+  if (earliest <= from || earliest > to) {
+    return { from, to, monthsDivisor: 12 };
+  }
+
+  const startYear = Number(earliest.slice(0, 4));
+  const startMonth = Number(earliest.slice(5, 7));
+  const endYear = Number(to.slice(0, 4));
+  const endMonth = Number(to.slice(5, 7));
+  const spanMonths = (endYear - startYear) * 12 + (endMonth - startMonth) + 1;
+  const monthsDivisor = Math.min(12, Math.max(1, spanMonths));
+
+  return { from, to, monthsDivisor };
 }
 
 export function computeRollingYearWindow(
@@ -150,75 +222,57 @@ interface AccountFlowSummary {
 
         <!-- Barre de filtres de période -->
         <div
-          class="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+          class="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs dark:border-slate-800 dark:bg-slate-900"
         >
-          <select
-            [ngModel]="periodMode()"
-            (ngModelChange)="periodMode.set($event)"
-            aria-label="Type de période"
-            class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-          >
-            <option value="month">Mois précis</option>
-            <option value="quarter">Trimestre</option>
-            <option value="year">Année complète</option>
-            <option value="last12m_avg">Moyenne par mois (dernière année)</option>
-            <option value="all">Tout l’historique</option>
-            <option value="custom">Plage personnalisée</option>
-          </select>
+          <div class="inline-flex items-center gap-1.5">
+            <button
+              type="button"
+              (click)="navigatePeriod(-1)"
+              [disabled]="!canNavigatePeriod()"
+              aria-label="Période précédente"
+              title="Période précédente"
+              class="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-slate-200 disabled:hover:bg-slate-50 disabled:hover:text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-300"
+            >
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+              </svg>
+            </button>
 
-          @switch (periodMode()) {
-            @case ('month') {
-              <input
-                type="month"
-                [ngModel]="selectedMonth()"
-                (ngModelChange)="selectedMonth.set($event)"
-                class="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-              />
-            }
-            @case ('quarter') {
-              <select
-                [ngModel]="selectedQuarter()"
-                (ngModelChange)="selectedQuarter.set(+$event)"
-                class="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-              >
-                <option [value]="1">T1 (Jan–Mar)</option>
-                <option [value]="2">T2 (Avr–Juin)</option>
-                <option [value]="3">T3 (Juil–Sep)</option>
-                <option [value]="4">T4 (Oct–Déc)</option>
-              </select>
-              <select
-                [ngModel]="selectedYear()"
-                (ngModelChange)="selectedYear.set(+$event)"
-                class="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-              >
-                @for (y of availableYears(); track y) {
-                  <option [value]="y">{{ y }}</option>
-                }
-              </select>
-            }
-            @case ('year') {
-              <select
-                [ngModel]="selectedYear()"
-                (ngModelChange)="selectedYear.set(+$event)"
-                class="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-              >
-                @for (y of availableYears(); track y) {
-                  <option [value]="y">{{ y }}</option>
-                }
-              </select>
-            }
-            @case ('last12m_avg') {
-              <span
-                class="rounded-xl border border-indigo-200 bg-indigo-50/70 px-2.5 py-1.5 text-xs font-medium text-indigo-700 dark:border-indigo-900/70 dark:bg-indigo-950/60 dark:text-indigo-300"
-              >
-                {{ rollingYearBadge() }}
-              </span>
-            }
-            @case ('custom') {
+            <select
+              [ngModel]="periodMode()"
+              (ngModelChange)="periodMode.set($event)"
+              aria-label="Type de période"
+              class="h-8 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              <option value="month">Mois ({{ selectedMonthShortLabel() }})</option>
+              <option value="quarter">Trimestre (T{{ selectedQuarter() }} {{ selectedYear() }})</option>
+              <option value="year">Année complète ({{ selectedYear() }})</option>
+              <option value="last12m_avg">Moyenne / mois ({{ rollingWindowShortLabel() }})</option>
+              <option value="all">Tout l’historique</option>
+              <option value="custom">Plage personnalisée</option>
+            </select>
+
+            <button
+              type="button"
+              (click)="navigatePeriod(1)"
+              [disabled]="!canNavigatePeriod()"
+              aria-label="Période suivante"
+              title="Période suivante"
+              class="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-slate-200 disabled:hover:bg-slate-50 disabled:hover:text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/60 dark:hover:text-indigo-300"
+            >
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+              </svg>
+            </button>
+          </div>
+
+          @if (periodMode() === 'custom') {
+            <div class="inline-flex items-center gap-1.5">
               <input
                 type="date"
                 [ngModel]="customFrom()"
                 (ngModelChange)="customFrom.set($event)"
+                aria-label="Date de début"
                 class="rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
               <span class="text-xs text-slate-400">→</span>
@@ -226,9 +280,10 @@ interface AccountFlowSummary {
                 type="date"
                 [ngModel]="customTo()"
                 (ngModelChange)="customTo.set($event)"
+                aria-label="Date de fin"
                 class="rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
-            }
+            </div>
           }
         </div>
       </div>
@@ -1523,6 +1578,7 @@ export class DashboardComponent implements OnDestroy {
   readonly selectedYear = signal<number>(new Date().getFullYear());
   readonly selectedQuarter = signal<number>(Math.floor(new Date().getMonth() / 3) + 1);
   readonly selectedMonth = signal<string>(new Date().toISOString().slice(0, 7));
+  readonly rollingAnchorMonth = signal<string>(new Date().toISOString().slice(0, 7));
   readonly customFrom = signal<string>(`${new Date().getFullYear()}-01-01`);
   readonly customTo = signal<string>(new Date().toISOString().slice(0, 10));
   readonly selectedCategoryId = signal<string | null>(null);
@@ -1534,22 +1590,18 @@ export class DashboardComponent implements OnDestroy {
   private monthlyChart: Chart | null = null;
   private initializedYearFromData = false;
 
-  readonly availableYears = computed(() => {
-    const years = new Set<number>([new Date().getFullYear()]);
-    for (const tx of this.state.transactions()) {
-      const y = Number(tx.date.slice(0, 4));
-      if (Number.isFinite(y) && y > 1990) years.add(y);
-    }
-    return Array.from(years).sort((a, b) => b - a);
-  });
-
   readonly isMonthlyAverageMode = computed(() => this.periodMode() === 'last12m_avg');
 
   readonly rollingYearWindow = computed<RollingYearWindow>(() => {
     const active = this.state.activeTransactions();
     const source = active.length > 0 ? active : this.state.transactions();
     const dates = source.map((tx) => tx.date);
-    return computeRollingYearWindow(dates);
+    return computeRollingMonthWindow(this.rollingAnchorMonth(), dates);
+  });
+
+  readonly rollingWindowShortLabel = computed<string>(() => {
+    const win = this.rollingYearWindow();
+    return `${this.formatYearMonthShort(win.from.slice(0, 7))} – ${this.formatYearMonthShort(win.to.slice(0, 7))}`;
   });
 
   readonly rollingYearBadge = computed(() => {
@@ -1561,10 +1613,43 @@ export class DashboardComponent implements OnDestroy {
     this.isMonthlyAverageMode() ? this.rollingYearWindow().monthsDivisor : 1,
   );
 
+  readonly canNavigatePeriod = computed<boolean>(() => {
+    const mode = this.periodMode();
+    if (mode === 'month' || mode === 'quarter' || mode === 'year' || mode === 'last12m_avg') {
+      return true;
+    }
+    if (mode === 'custom') {
+      return (
+        /^\d{4}-\d{2}-\d{2}$/.test(this.customFrom()) &&
+        /^\d{4}-\d{2}-\d{2}$/.test(this.customTo())
+      );
+    }
+    return false;
+  });
+
+  readonly selectedMonthShortLabel = computed<string>(() =>
+    this.formatYearMonthShort(this.selectedMonth()),
+  );
+
+  private formatYearMonthShort(ym: string): string {
+    const [yStr, mStr] = ym.split('-');
+    const m = Number(mStr);
+    if (Number.isFinite(m) && m >= 1 && m <= 12) {
+      return `${FR_MONTHS_SHORT[m - 1]} ${yStr}`;
+    }
+    return ym;
+  }
+
   readonly periodLabel = computed(() => {
     switch (this.periodMode()) {
-      case 'month':
+      case 'month': {
+        const [yStr, mStr] = this.selectedMonth().split('-');
+        const m = Number(mStr);
+        if (Number.isFinite(m) && m >= 1 && m <= 12) {
+          return `${FR_MONTHS_LONG[m - 1]} ${yStr}`;
+        }
         return `Mois ${this.selectedMonth()}`;
+      }
       case 'quarter':
         return `Trimestre T${this.selectedQuarter()} ${this.selectedYear()}`;
       case 'year':
@@ -1574,7 +1659,7 @@ export class DashboardComponent implements OnDestroy {
         return `Moyenne / mois (${formatIsoDateFr(win.from)} → ${formatIsoDateFr(win.to)}, ÷ ${win.monthsDivisor} mois)`;
       }
       case 'custom':
-        return `Du ${this.customFrom()} au ${this.customTo()}`;
+        return `Du ${formatIsoDateFr(this.customFrom())} au ${formatIsoDateFr(this.customTo())}`;
       case 'all':
       default:
         return 'Tout l’historique';
@@ -2119,8 +2204,12 @@ export class DashboardComponent implements OnDestroy {
           txs[0].date,
         );
         const latestYear = Number(latestDate.slice(0, 4));
+        const latestMonth = Number(latestDate.slice(5, 7));
         if (Number.isFinite(latestYear)) {
           this.selectedYear.set(latestYear);
+          if (Number.isFinite(latestMonth) && latestMonth >= 1 && latestMonth <= 12) {
+            this.selectedQuarter.set(Math.floor((latestMonth - 1) / 3) + 1);
+          }
           this.selectedMonth.set(latestDate.slice(0, 7));
           this.customFrom.set(`${latestYear}-01-01`);
           this.customTo.set(latestDate);
@@ -2402,21 +2491,21 @@ export class DashboardComponent implements OnDestroy {
         const avgDatasets =
           isAvg && kpi.income > 0
             ? [
-                {
-                  type: 'line' as const,
-                  label: 'Moy. rentrées / mois',
-                  data: months.map(() => Math.round(kpi.income * 100) / 100),
-                  borderColor: '#059669',
-                  backgroundColor: '#059669',
-                  borderWidth: 2,
-                  borderDash: [6, 4],
-                  pointRadius: 0,
-                  pointHoverRadius: 4,
-                  fill: false,
-                  stack: 'avg-income-line',
-                  order: 0,
-                },
-              ]
+              {
+                type: 'line' as const,
+                label: 'Moy. rentrées / mois',
+                data: months.map(() => Math.round(kpi.income * 100) / 100),
+                borderColor: '#059669',
+                backgroundColor: '#059669',
+                borderWidth: 2,
+                borderDash: [6, 4],
+                pointRadius: 0,
+                pointHoverRadius: 4,
+                fill: false,
+                stack: 'avg-income-line',
+                order: 0,
+              },
+            ]
             : [];
 
         this.monthlyChart?.destroy();
@@ -2509,39 +2598,39 @@ export class DashboardComponent implements OnDestroy {
 
       const avgLineDatasets = isAvg
         ? [
-            {
-              type: 'line' as const,
-              label: 'Moy. dépenses / mois',
-              data: months.map(() => Math.round(kpi.expenses * 100) / 100),
-              borderColor: '#f43f5e',
-              backgroundColor: '#f43f5e',
-              borderWidth: 2,
-              borderDash: [6, 4],
-              pointRadius: 0,
-              pointHoverRadius: 4,
-              fill: false,
-              stack: 'avg-expenses-line',
-              order: 0,
-            },
-            ...(kpi.income > 0
-              ? [
-                  {
-                    type: 'line' as const,
-                    label: 'Moy. revenus / mois',
-                    data: months.map(() => Math.round(kpi.income * 100) / 100),
-                    borderColor: '#059669',
-                    backgroundColor: '#059669',
-                    borderWidth: 2,
-                    borderDash: [6, 4],
-                    pointRadius: 0,
-                    pointHoverRadius: 4,
-                    fill: false,
-                    stack: 'avg-income-line',
-                    order: 0,
-                  },
-                ]
-              : []),
-          ]
+          {
+            type: 'line' as const,
+            label: 'Moy. dépenses / mois',
+            data: months.map(() => Math.round(kpi.expenses * 100) / 100),
+            borderColor: '#f43f5e',
+            backgroundColor: '#f43f5e',
+            borderWidth: 2,
+            borderDash: [6, 4],
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            fill: false,
+            stack: 'avg-expenses-line',
+            order: 0,
+          },
+          ...(kpi.income > 0
+            ? [
+              {
+                type: 'line' as const,
+                label: 'Moy. revenus / mois',
+                data: months.map(() => Math.round(kpi.income * 100) / 100),
+                borderColor: '#059669',
+                backgroundColor: '#059669',
+                borderWidth: 2,
+                borderDash: [6, 4],
+                pointRadius: 0,
+                pointHoverRadius: 4,
+                fill: false,
+                stack: 'avg-income-line',
+                order: 0,
+              },
+            ]
+            : []),
+        ]
         : [];
 
       this.monthlyChart?.destroy();
@@ -2640,6 +2729,73 @@ export class DashboardComponent implements OnDestroy {
   ngOnDestroy(): void {
     this.donutChart?.destroy();
     this.monthlyChart?.destroy();
+  }
+
+  navigatePeriod(delta: -1 | 1): void {
+    switch (this.periodMode()) {
+      case 'year': {
+        const nextYear = this.selectedYear() + delta;
+        this.selectedYear.set(nextYear);
+        const monthPart = this.selectedMonth().slice(5, 7) || '01';
+        this.selectedMonth.set(`${nextYear}-${monthPart}`);
+        break;
+      }
+      case 'quarter': {
+        let nextQuarter = this.selectedQuarter() + delta;
+        let nextYear = this.selectedYear();
+        if (nextQuarter < 1) {
+          nextQuarter = 4;
+          nextYear -= 1;
+        } else if (nextQuarter > 4) {
+          nextQuarter = 1;
+          nextYear += 1;
+        }
+        this.selectedQuarter.set(nextQuarter);
+        this.selectedYear.set(nextYear);
+        const startMonth = String((nextQuarter - 1) * 3 + 1).padStart(2, '0');
+        this.selectedMonth.set(`${nextYear}-${startMonth}`);
+        break;
+      }
+      case 'month': {
+        const [yStr, mStr] = this.selectedMonth().split('-');
+        const y = Number(yStr);
+        const m = Number(mStr);
+        if (!Number.isFinite(y) || !Number.isFinite(m)) return;
+        const shifted = new Date(Date.UTC(y, m - 1 + delta, 1));
+        const nextYear = shifted.getUTCFullYear();
+        const nextMonth = shifted.getUTCMonth() + 1;
+        this.selectedMonth.set(`${nextYear}-${String(nextMonth).padStart(2, '0')}`);
+        this.selectedYear.set(nextYear);
+        this.selectedQuarter.set(Math.floor((nextMonth - 1) / 3) + 1);
+        break;
+      }
+      case 'last12m_avg': {
+        const [yStr, mStr] = this.rollingAnchorMonth().split('-');
+        const y = Number(yStr);
+        const m = Number(mStr);
+        if (!Number.isFinite(y) || !Number.isFinite(m)) return;
+        const shifted = new Date(Date.UTC(y, m - 1 + delta, 1));
+        const nextYear = shifted.getUTCFullYear();
+        const nextMonth = shifted.getUTCMonth() + 1;
+        this.rollingAnchorMonth.set(`${nextYear}-${String(nextMonth).padStart(2, '0')}`);
+        break;
+      }
+      case 'custom': {
+        const from = this.customFrom();
+        const to = this.customTo();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) return;
+        const fromMs = Date.parse(`${from}T00:00:00Z`);
+        const toMs = Date.parse(`${to}T00:00:00Z`);
+        const dayMs = 86_400_000;
+        const spanDays = Math.max(1, Math.round(Math.abs(toMs - fromMs) / dayMs) + 1);
+        const offsetMs = delta * spanDays * dayMs;
+        this.customFrom.set(new Date(fromMs + offsetMs).toISOString().slice(0, 10));
+        this.customTo.set(new Date(toMs + offsetMs).toISOString().slice(0, 10));
+        break;
+      }
+      default:
+        break;
+    }
   }
 
   switchTab(tab: DashboardTab): void {

@@ -325,21 +325,6 @@ interface CategoryTreeStatNode {
                   </span>
 
                   <span class="flex shrink-0 items-center gap-1.5 tabular-nums">
-                    @if (node.count > 0) {
-                      <span
-                        class="text-[11px]"
-                        [class]="
-                          (node.depth === 0 ? 'font-medium ' : '') +
-                          (selectedCategory() === node.category.id
-                            ? 'text-indigo-100'
-                            : node.depth === 0 && node.net >= 0
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-slate-500 dark:text-slate-400')
-                        "
-                      >
-                        {{ node.net | currency: 'EUR' : 'symbol' : '1.0-0' }}
-                      </span>
-                    }
                     <span
                       class="rounded-full px-1.5 py-0.5 text-[10px]"
                       [class]="
@@ -2738,7 +2723,7 @@ export class TransactionsComponent implements OnInit {
     }
     return Boolean(
       this.selectedIbanGroupId() &&
-        this.state.ibanGroups().some((g) => g.id === this.selectedIbanGroupId()),
+      this.state.ibanGroups().some((g) => g.id === this.selectedIbanGroupId()),
     );
   });
 
@@ -3337,13 +3322,13 @@ export class TransactionsComponent implements OnInit {
     const result =
       this.ibanGroupModalMode() === 'existing'
         ? await this.state.assignIbansToGroup({
-            ibans,
-            groupId: this.selectedIbanGroupId(),
-          })
+          ibans,
+          groupId: this.selectedIbanGroupId(),
+        })
         : await this.state.assignIbansToGroup({
-            ibans,
-            newGroupName: this.newIbanGroupName().trim(),
-          });
+          ibans,
+          newGroupName: this.newIbanGroupName().trim(),
+        });
 
     if (result) {
       const processedIds = new Set(this.ibanGroupModalSourceTxs().map((tx) => tx.id));
@@ -3530,24 +3515,24 @@ export class TransactionsComponent implements OnInit {
       const interAccountRules: Omit<IgnoredTransferRule, 'id'>[] = entries.map((entry) =>
         entry.ruleType === 'iban'
           ? {
-              label: entry.merchant || entry.pattern,
-              destination: normalizeIban(entry.pattern),
-              bidirectional: true,
-              enabled: true,
-            }
+            label: entry.merchant || entry.pattern,
+            destination: normalizeIban(entry.pattern),
+            bidirectional: true,
+            enabled: true,
+          }
           : {
-              label: entry.merchant || entry.pattern,
-              keyword: entry.pattern,
-              isRegex: Boolean(entry.isRegex),
-              enabled: true,
-            },
+            label: entry.merchant || entry.pattern,
+            keyword: entry.pattern,
+            isRegex: Boolean(entry.isRegex),
+            enabled: true,
+          },
       );
       ok = await this.state.addInterAccountRulesBatch(interAccountRules);
     } else {
       const clearOverrideIds = this.clearManualOverridesOnSave
         ? this.modalSourceTransactions()
-            .filter((tx) => Boolean(tx.manualOverride))
-            .map((tx) => tx.id)
+          .filter((tx) => Boolean(tx.manualOverride))
+          .map((tx) => tx.id)
         : undefined;
 
       ok = await this.state.addRulesBatchAndRecategorize(entries, {
