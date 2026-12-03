@@ -205,19 +205,6 @@ interface AccountFlowSummary {
       <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Tableau de bord</h1>
-          <p class="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-slate-500 dark:text-slate-400">
-            <span>{{ periodLabel() }} · {{ activeTabTransactionCount() }} opération(s)</span>
-            @if (state.interAccountCount() > 0 && activeTab() !== 'interaccount') {
-              <span>·</span>
-              <button
-                type="button"
-                (click)="switchTab('interaccount')"
-                class="text-xs font-medium text-sky-600 hover:underline dark:text-sky-400"
-              >
-                {{ state.interAccountCount() }} transaction(s) intercompte
-              </button>
-            }
-          </p>
         </div>
 
         <!-- Barre de filtres de période -->
@@ -521,75 +508,6 @@ interface AccountFlowSummary {
               </p>
             </div>
           </div>
-
-          <!-- Répartition par compte / tag & lien rapide vers l'onglet Intercomptes -->
-          @if (
-            revenueBreakdown().accounts.length > 0 ||
-            revenueBreakdown().interAccountInflowsCount > 0 ||
-            revenueBreakdown().interAccountOutflowsCount > 0
-          ) {
-            <div
-              class="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-xs dark:border-slate-800 dark:bg-slate-900"
-            >
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-semibold text-slate-500 dark:text-slate-400">Par compte :</span>
-                  @for (acc of revenueBreakdown().accounts; track acc.key) {
-                    <span
-                      class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium"
-                      [style.background-color]="acc.color + '1a'"
-                      [style.color]="acc.color"
-                    >
-                      <span
-                        class="h-1.5 w-1.5 rounded-full"
-                        [style.background-color]="acc.color"
-                      ></span>
-                      <span>{{ acc.label }} :</span>
-                      <strong class="tabular-nums text-emerald-600 dark:text-emerald-400">
-                        +{{ acc.income | currency: 'EUR' : 'symbol' : '1.2-2' }}
-                      </strong>
-                      <span class="opacity-40">/</span>
-                      <strong class="tabular-nums text-rose-600 dark:text-rose-400">
-                        -{{ acc.expenses | currency: 'EUR' : 'symbol' : '1.2-2' }}
-                      </strong>
-                    </span>
-                  }
-                </div>
-
-                @if (
-                  revenueBreakdown().interAccountInflowsCount > 0 ||
-                  revenueBreakdown().interAccountOutflowsCount > 0
-                ) {
-                  <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                    <button
-                      type="button"
-                      (click)="switchTab('interaccount')"
-                      class="inline-flex items-center gap-1.5 rounded-lg bg-sky-50 px-2.5 py-1 font-medium text-sky-800 transition hover:bg-sky-100 dark:bg-sky-950/60 dark:text-sky-200 dark:hover:bg-sky-950"
-                      title="Ouvrir l’onglet Intercomptes"
-                    >
-                      <span>Intercomptes :</span>
-                      @if (revenueBreakdown().interAccountInflowsCount > 0) {
-                        <strong class="tabular-nums text-emerald-700 dark:text-emerald-400">
-                          +{{ revenueBreakdown().interAccountInflowsTotal | currency: 'EUR' : 'symbol' : '1.2-2' }}
-                        </strong>
-                      }
-                      @if (
-                        revenueBreakdown().interAccountInflowsCount > 0 &&
-                        revenueBreakdown().interAccountOutflowsCount > 0
-                      ) {
-                        <span class="opacity-40">/</span>
-                      }
-                      @if (revenueBreakdown().interAccountOutflowsCount > 0) {
-                        <strong class="tabular-nums text-rose-700 dark:text-rose-400">
-                          -{{ revenueBreakdown().interAccountOutflowsTotal | currency: 'EUR' : 'symbol' : '1.2-2' }}
-                        </strong>
-                      }
-                    </button>
-                  </div>
-                }
-              </div>
-            </div>
-          }
 
           <!-- Graphiques principaux -->
           <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
