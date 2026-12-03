@@ -82,7 +82,7 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
             </a>
 
             <a
-              routerLink="/categories"
+              routerLink="/transactions"
               routerLinkActive="bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300"
               class="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
             >
@@ -91,11 +91,10 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
                   <path
                     stroke-linecap="round"
                     stroke-linejoin="round"
-                    d="M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3z"
+                    d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zM3.75 12h.007v.008H3.75V12zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm-.375 5.25h.007v.008H3.75v-.008zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z"
                   />
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 6h.008v.008H6V6z" />
                 </svg>
-                Catégories
+                Transactions
               </span>
               @if (state.uncategorizedCount() > 0) {
                 <span
@@ -104,21 +103,6 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
                   {{ state.uncategorizedCount() }}
                 </span>
               }
-            </a>
-
-            <a
-              routerLink="/transactions"
-              routerLinkActive="bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300"
-              class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zM3.75 12h.007v.008H3.75V12zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm-.375 5.25h.007v.008H3.75v-.008zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z"
-                />
-              </svg>
-              Transactions
             </a>
 
             <a
@@ -331,7 +315,7 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
 
         <!-- Bottom Navigation Mobile (PWA) -->
         <nav
-          class="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 lg:hidden"
+          class="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 lg:hidden"
         >
           <a
             routerLink="/dashboard"
@@ -346,19 +330,14 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
           </a>
 
           <a
-            routerLink="/categories"
+            routerLink="/transactions"
             routerLinkActive="text-indigo-600 dark:text-indigo-400"
             class="relative flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-medium text-slate-500 dark:text-slate-400"
           >
             <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                d="M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3z"
-              />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M6 6h.008v.008H6V6z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12" />
             </svg>
-            Catégories
+            Transactions
             @if (state.uncategorizedCount() > 0) {
               <span
                 class="absolute right-3 top-1.5 rounded-full bg-amber-500 px-1.5 text-[9px] font-bold text-white"
@@ -366,17 +345,6 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
                 {{ state.uncategorizedCount() }}
               </span>
             }
-          </a>
-
-          <a
-            routerLink="/transactions"
-            routerLinkActive="text-indigo-600 dark:text-indigo-400"
-            class="flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-medium text-slate-500 dark:text-slate-400"
-          >
-            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12" />
-            </svg>
-            Opérations
           </a>
 
           <a

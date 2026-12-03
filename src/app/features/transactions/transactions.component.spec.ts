@@ -1,6 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { BudgetStateService } from '../../core/services/budget-state.service';
 import {
@@ -11,7 +11,9 @@ import {
 import { ToastService } from '../../core/services/toast.service';
 import {
   Category,
+  FileTag,
   IbanGroup,
+  IgnoredTransferRule,
   RulesConfig,
   Transaction,
   UNCATEGORIZED_ID,
@@ -21,11 +23,22 @@ import {
   getCategoryEffectiveColor,
   getCategoryFullLabel,
 } from '../../models';
-import { CategoriesComponent } from './categories.component';
+import { TransactionsComponent } from './transactions.component';
 
-describe('CategoriesComponent', () => {
-  function setup(initialTransactions: Transaction[]) {
-    const rules = signal<RulesConfig>(createDefaultRulesConfig());
+describe('TransactionsComponent', () => {
+  function setup(
+    initialTransactions: Transaction[],
+    options?: {
+      fileTags?: FileTag[];
+      txTagById?: Record<string, string>;
+      queryParams?: Record<string, string>;
+    },
+  ) {
+    const initialRules = createDefaultRulesConfig();
+    if (options?.fileTags) {
+      initialRules.fileTags = options.fileTags;
+    }
+    const rules = signal<RulesConfig>(initialRules);
     const transactions = signal<Transaction[]>(initialTransactions);
 
     const categoryMap = computed(() => {
@@ -35,10 +48,23 @@ describe('CategoriesComponent', () => {
     });
 
     const engine = new CategorizationEngineService();
+    const activeTransactions = computed(() =>
+      transactions().filter((tx) => !tx.ignoredTransfer),
+    );
+    const ignoredTransactions = computed(() =>
+      transactions().filter((tx) => Boolean(tx.ignoredTransfer)),
+    );
     const uncategorizedTransactions = computed(() => {
       const validIds = new Set(rules().categories.map((c) => c.id));
-      return transactions().filter((tx) => engine.isUncategorized(tx, validIds));
+      return activeTransactions().filter((tx) => engine.isUncategorized(tx, validIds));
     });
+
+    const fileTags = computed<FileTag[]>(() => rules().fileTags ?? []);
+    const getTransactionFileTag = (tx: Transaction): FileTag | null => {
+      const tagId = options?.txTagById?.[tx.id];
+      if (!tagId) return null;
+      return fileTags().find((t) => t.id === tagId) ?? null;
+    };
 
     const addRulesBatchAndRecategorize = vi.fn(
       async (_entries: BatchRuleEntry[], _options?: { clearManualOverrideIds?: string[] }) => true,
@@ -50,6 +76,9 @@ describe('CategoriesComponent', () => {
     const setManualCategoryOverrideBatch = vi.fn(async () => true);
     const setManualCategoryOverride = vi.fn(async () => true);
     const addIgnoredTransferRule = vi.fn(async () => true);
+    const addIgnoredTransferRulesBatch = vi.fn(
+      async (_rules: Omit<IgnoredTransferRule, 'id'>[]) => true,
+    );
 
     const ibanGroups = computed<IbanGroup[]>(() => rules().ibanGroups ?? []);
     const getIbanGroupForIban = (iban?: string | null): IbanGroup | null => {
@@ -105,12 +134,13 @@ describe('CategoriesComponent', () => {
     const mockState = {
       rules: rules.asReadonly(),
       transactions: transactions.asReadonly(),
-      activeTransactions: transactions.asReadonly(),
+      activeTransactions,
+      ignoredTransactions,
       uncategorizedTransactions,
       uncategorizedCount: computed(() => uncategorizedTransactions().length),
-      ignoredCount: signal(0).asReadonly(),
+      ignoredCount: computed(() => ignoredTransactions().length),
       categorizationRate: computed(() => {
-        const total = transactions().length;
+        const total = activeTransactions().length;
         if (total === 0) return 100;
         return Math.round(((total - uncategorizedTransactions().length) / total) * 1000) / 10;
       }),
@@ -119,9 +149,10 @@ describe('CategoriesComponent', () => {
       categoryTree,
       flatCategoryOptions: computed(() => flattenCategoryTree(categoryTree())),
       level1Categories: computed(() => categoryTree().map((node) => node.category)),
+      fileTags,
       ibanGroups,
       getIbanGroupForIban,
-      getTransactionFileTag: () => null,
+      getTransactionFileTag,
       getCategoryFullLabel: (id?: string, fallback = 'Non catégorisé') =>
         getCategoryFullLabel(id, categoryMap(), fallback),
       getCategoryColor: (id?: string, fallback = '#94a3b8') =>
@@ -131,20 +162,33 @@ describe('CategoriesComponent', () => {
       setManualCategoryOverrideBatch,
       setManualCategoryOverride,
       addIgnoredTransferRule,
+      addIgnoredTransferRulesBatch,
       assignIbansToGroup,
       generateId: (prefix = 'id') => `${prefix}_test`,
     };
 
     TestBed.configureTestingModule({
-      imports: [CategoriesComponent],
+      imports: [TransactionsComponent],
       providers: [
         provideRouter([]),
         { provide: BudgetStateService, useValue: mockState },
         { provide: ToastService, useValue: { error: vi.fn(), success: vi.fn(), info: vi.fn() } },
+        ...(options?.queryParams
+          ? [
+              {
+                provide: ActivatedRoute,
+                useValue: {
+                  snapshot: {
+                    queryParamMap: convertToParamMap(options.queryParams),
+                  },
+                },
+              },
+            ]
+          : []),
       ],
     });
 
-    const fixture = TestBed.createComponent(CategoriesComponent);
+    const fixture = TestBed.createComponent(TransactionsComponent);
     fixture.detectChanges();
     return {
       fixture,
@@ -152,6 +196,7 @@ describe('CategoriesComponent', () => {
       addRulesBatchAndRecategorize,
       updateRulesAndRecategorize,
       setManualCategoryOverrideBatch,
+      addIgnoredTransferRulesBatch,
       assignIbansToGroup,
     };
   }
@@ -529,5 +574,245 @@ describe('CategoriesComponent', () => {
     component.closeTransactionDetail();
     fixture.detectChanges();
     expect(component.detailTransaction()).toBeNull();
+  });
+
+  it('filtre par compte bancaire, tag fichier, plage de montants, période, transferts ignorés et numéro de séquence', () => {
+    const fileTags: FileTag[] = [
+      { id: 'tag_commun', name: 'Compte commun', color: '#10b981' },
+      { id: 'tag_perso', name: 'Compte perso', color: '#3b82f6' },
+    ];
+
+    const { component } = setup(
+      [
+        {
+          id: 'tx_1',
+          sequenceNumber: '2026-0101',
+          date: '2026-10-05',
+          amount: -45,
+          currency: 'EUR',
+          accountIban: 'BE10 0000 0000 0001',
+          counterpartyName: 'DELHAIZE',
+          details: 'Courses octobre',
+          categoryId: 'alimentation-courses',
+        },
+        {
+          id: 'tx_2',
+          sequenceNumber: '2026-0202',
+          date: '2026-11-12',
+          amount: -180,
+          currency: 'EUR',
+          accountIban: 'BE20 0000 0000 0002',
+          counterpartyName: 'RESTAURANT ETOILE',
+          details: 'Dîner anniversaire',
+          categoryId: 'alimentation-restaurants',
+        },
+        {
+          id: 'tx_3',
+          sequenceNumber: '2026-0303',
+          date: '2026-11-20',
+          amount: 2500,
+          currency: 'EUR',
+          counterpartyName: 'EMPLOYEUR SA',
+          details: 'Salaire novembre',
+          categoryId: 'revenus-salaire',
+        },
+        {
+          id: 'tx_ignored',
+          sequenceNumber: '2026-0404',
+          date: '2026-11-22',
+          amount: -500,
+          currency: 'EUR',
+          accountIban: 'BE10 0000 0000 0001',
+          counterpartyIban: 'BE20 0000 0000 0002',
+          counterpartyName: 'MON COMPTE EPARGNE',
+          details: 'Transfert interne épargne',
+          ignoredTransfer: true,
+        },
+      ],
+      {
+        fileTags,
+        txTagById: {
+          tx_1: 'tag_commun',
+          tx_2: 'tag_perso',
+          tx_ignored: 'tag_commun',
+        },
+      },
+    );
+
+    // Par défaut : aucune non-catégorisée active -> 'all', transferts ignorés masqués
+    expect(component.selectedCategory()).toBe('all');
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_3', 'tx_2', 'tx_1']);
+
+    // 1. Filtre par compte bancaire (pastilles)
+    expect(component.accountSummaryPills().map((p) => p.key)).toContain('BE10 0000 0000 0001');
+    expect(component.accountSummaryPills().map((p) => p.key)).toContain('__missing__');
+    component.toggleAccountFilter('BE10 0000 0000 0001');
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_1']);
+    expect(component.activeAdvancedFilterCount()).toBe(1);
+
+    // L'arborescence des catégories reflète le sous-ensemble filtré
+    const alimStat = component
+      .categoryTreeStats()
+      .find((n) => n.category.id === 'alimentation-boissons');
+    expect(alimStat?.count).toBe(1);
+    expect(alimStat?.net).toBe(-45);
+
+    component.toggleAccountFilter('BE10 0000 0000 0001');
+    expect(component.selectedAccountIban()).toBe('all');
+
+    // 2. Filtre par tag fichier ("Sans tag" puis tag spécifique)
+    component.onFileTagFilterChange('untagged');
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_3']);
+    component.onFileTagFilterChange('tag_perso');
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_2']);
+    component.onFileTagFilterChange('all');
+
+    // 3. Filtre par plage de montants
+    component.onMinAmountChange(-100);
+    component.onMaxAmountChange(0);
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_1']);
+    component.onMinAmountChange(null);
+    component.onMaxAmountChange(null);
+
+    // 4. Filtre par période (dateFrom / dateTo)
+    component.onDateFromChange('2026-11-01');
+    component.onDateToChange('2026-11-15');
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_2']);
+    component.onDateFromChange(null);
+    component.onDateToChange(null);
+
+    // 5. Recherche par numéro de séquence et par IBAN de compte sans espaces
+    component.onSearchChange('2026-0303');
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_3']);
+    component.onSearchChange('BE20000000000002');
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_2']);
+    component.clearSearch();
+
+    // 6. Filtre des transferts ignorés (include / only / exclude)
+    component.onIgnoredFilterChange('include');
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual([
+      'tx_ignored',
+      'tx_3',
+      'tx_2',
+      'tx_1',
+    ]);
+    component.onIgnoredFilterChange('only');
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_ignored']);
+
+    // Réinitialisation complète
+    component.resetAllFilters();
+    expect(component.activeAdvancedFilterCount()).toBe(0);
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_3', 'tx_2', 'tx_1']);
+  });
+
+  it('initialise les filtres avancés depuis les paramètres URL (from, to, ignored, min, max)', () => {
+    const { component } = setup(
+      [
+        {
+          id: 'tx_oct',
+          date: '2026-10-10',
+          amount: -25,
+          currency: 'EUR',
+          counterpartyName: 'BOULANGERIE',
+          details: 'Pain',
+          categoryId: UNCATEGORIZED_ID,
+        },
+        {
+          id: 'tx_ign_nov',
+          date: '2026-11-10',
+          amount: -300,
+          currency: 'EUR',
+          counterpartyName: 'EPARGNE',
+          details: 'Virement épargne',
+          ignoredTransfer: true,
+        },
+      ],
+      {
+        queryParams: {
+          ignored: 'only',
+          from: '2026-11-01',
+          to: '2026-11-30',
+        },
+      },
+    );
+
+    expect(component.ignoredFilter()).toBe('only');
+    expect(component.selectedCategory()).toBe('all');
+    expect(component.dateFrom()).toBe('2026-11-01');
+    expect(component.dateTo()).toBe('2026-11-30');
+    expect(component.filtersExpanded()).toBe(true);
+    expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_ign_nov']);
+  });
+
+  it('permet d’ajouter des règles IBAN et mots-clés à la liste d’exclusion depuis la modale de création de règles', async () => {
+    const { component, addIgnoredTransferRulesBatch, addRulesBatchAndRecategorize } = setup([
+      {
+        id: 'ign_iban_1',
+        date: '2026-11-10',
+        amount: -250,
+        currency: 'EUR',
+        counterpartyIban: 'BE99 1111 2222 3333',
+        counterpartyName: 'MON COMPTE EPARGNE',
+        details: 'Virement vers épargne',
+        categoryId: UNCATEGORIZED_ID,
+      },
+      {
+        id: 'ign_kw_1',
+        date: '2026-11-12',
+        amount: -100,
+        currency: 'EUR',
+        counterpartyName: 'RETRAIT BANCONTACT',
+        details: 'Retrait espèces guichet',
+        categoryId: UNCATEGORIZED_ID,
+      },
+    ]);
+
+    // 1. Mode lot (IBAN + mot-clé) vers la liste d'exclusion
+    component.toggleSelectAllFiltered();
+    component.openRuleModal();
+    expect(component.ruleTargetAction()).toBe('categorize');
+    expect(component.canSubmitRuleModal()).toBe(false);
+
+    component.ruleTargetAction.set('ignore');
+    expect(component.canSubmitRuleModal()).toBe(true);
+
+    await component.submitRuleModal();
+    expect(addRulesBatchAndRecategorize).not.toHaveBeenCalled();
+    expect(addIgnoredTransferRulesBatch).toHaveBeenCalledTimes(1);
+    const [batchRules] = addIgnoredTransferRulesBatch.mock.calls[0];
+    expect(batchRules).toHaveLength(2);
+    expect(batchRules).toContainEqual(
+      expect.objectContaining({
+        destination: 'BE99111122223333',
+        bidirectional: true,
+        enabled: true,
+      }),
+    );
+    expect(batchRules).toContainEqual(
+      expect.objectContaining({
+        keyword: 'RETRAIT BANCONTACT',
+        isRegex: false,
+        enabled: true,
+      }),
+    );
+    expect(component.isRuleModalOpen()).toBe(false);
+
+    // 2. Mode "1 seule règle mot-clé" vers la liste d'exclusion
+    component.openRuleModalForTransactions([component.filteredTransactions()[0]]);
+    component.ruleTargetAction.set('ignore');
+    component.ruleBuilderMode.set('single_keyword');
+    component.singleKwPattern = 'épargne';
+    component.singleKwMerchant = 'Transferts épargne';
+
+    await component.submitRuleModal();
+    expect(addIgnoredTransferRulesBatch).toHaveBeenCalledTimes(2);
+    expect(addIgnoredTransferRulesBatch).toHaveBeenLastCalledWith([
+      {
+        label: 'Transferts épargne',
+        keyword: 'épargne',
+        isRegex: false,
+        enabled: true,
+      },
+    ]);
   });
 });

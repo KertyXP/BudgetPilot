@@ -421,12 +421,11 @@ type SettingsTab = 'categories' | 'transfers';
           >
             <p class="font-semibold">Comment fonctionnent les règles de transferts ignorés ?</p>
             <p class="mt-1 leading-relaxed text-indigo-800/90 dark:text-indigo-300/90">
-              Les transactions correspondantes sont automatiquement masquées du tableau de bord, de
-              l’écran « Catégories » et (par défaut) de la liste des transactions. Pour une
-              dépense, la <strong>source</strong> est votre compte (<code class="font-mono">Numéro de compte</code>
-              Fortis) et la <strong>destination</strong> est la contrepartie ; pour un virement
-              entrant, c’est l’inverse. Laissez un champ vide pour ignorer tout transfert
-              impliquant l’autre compte.
+              Les transactions correspondantes sont automatiquement masquées du tableau de bord et
+              (par défaut) de l’écran « Transactions ». Pour une dépense, la <strong>source</strong>
+              est votre compte (<code class="font-mono">Numéro de compte</code> Fortis) et la
+              <strong>destination</strong> est la contrepartie ; pour un virement entrant, c’est
+              l’inverse. Laissez un champ vide pour ignorer tout transfert impliquant l’autre compte.
             </p>
           </div>
 
@@ -605,30 +604,50 @@ type SettingsTab = 'categories' | 'transfers';
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2 text-xs">
-                      <span
-                        class="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                      >
-                        {{ rule.source || 'Toutes sources' }}
-                      </span>
-                      <span class="font-bold text-indigo-600 dark:text-indigo-400">
-                        {{ rule.bidirectional ? '↔' : '→' }}
-                      </span>
-                      <span
-                        class="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                      >
-                        {{ rule.destination || 'Toutes destinations' }}
-                      </span>
+                      @if (rule.keyword) {
+                        <span
+                          class="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                          [class]="
+                            rule.isRegex
+                              ? 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300'
+                              : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                          "
+                        >
+                          {{ rule.isRegex ? 'Regex' : 'Mot-clé' }}
+                        </span>
+                        <span
+                          class="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        >
+                          {{ rule.keyword }}
+                        </span>
+                      } @else {
+                        <span
+                          class="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        >
+                          {{ rule.source || 'Toutes sources' }}
+                        </span>
+                        <span class="font-bold text-indigo-600 dark:text-indigo-400">
+                          {{ rule.bidirectional ? '↔' : '→' }}
+                        </span>
+                        <span
+                          class="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        >
+                          {{ rule.destination || 'Toutes destinations' }}
+                        </span>
+                      }
                     </div>
                   </div>
 
                   <div class="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      (click)="startEditTransfer(rule)"
-                      class="rounded-lg px-2.5 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/60"
-                    >
-                      Éditer
-                    </button>
+                    @if (!rule.keyword) {
+                      <button
+                        type="button"
+                        (click)="startEditTransfer(rule)"
+                        class="rounded-lg px-2.5 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/60"
+                      >
+                        Éditer
+                      </button>
+                    }
                     <button
                       type="button"
                       (click)="deleteTransferRule(rule.id)"

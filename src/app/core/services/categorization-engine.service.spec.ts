@@ -659,4 +659,55 @@ describe('CategorizationEngineService', () => {
     expect(drafts.length).toBe(2);
     expect(drafts.every((d) => d.ruleType === 'iban' && d.merchant === 'Pizzeria Mario')).toBe(true);
   });
+
+  it('ignore les opérations correspondant à une règle d’exclusion par mot-clé ou regex', () => {
+    rules.ignoredTransferRules = [
+      {
+        id: 'ign_kw',
+        label: 'Retraits espèces',
+        keyword: 'retrait especes',
+        isRegex: false,
+        enabled: true,
+      },
+      {
+        id: 'ign_rx',
+        label: 'Revolut top-up',
+        keyword: '^REVOLUT\\*\\d+',
+        isRegex: true,
+        enabled: true,
+      },
+    ];
+
+    const txs: Transaction[] = [
+      {
+        id: 't_atm',
+        date: '2026-11-01',
+        amount: -80,
+        currency: 'EUR',
+        counterpartyName: 'GUICHET FORTIS',
+        details: 'Retrait espèces Bancontact',
+      },
+      {
+        id: 't_rev',
+        date: '2026-11-02',
+        amount: -200,
+        currency: 'EUR',
+        counterpartyName: 'REVOLUT*4821',
+        details: 'Top up Revolut',
+      },
+      {
+        id: 't_keep',
+        date: '2026-11-03',
+        amount: -35,
+        currency: 'EUR',
+        counterpartyName: 'DELHAIZE',
+        details: 'Courses',
+      },
+    ];
+
+    const res = service.categorizeAll(txs, rules);
+    expect(res[0].ignoredTransfer).toBe(true);
+    expect(res[1].ignoredTransfer).toBe(true);
+    expect(res[2].ignoredTransfer).toBe(false);
+  });
 });

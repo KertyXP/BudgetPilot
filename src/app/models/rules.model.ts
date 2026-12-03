@@ -31,6 +31,10 @@ export interface IgnoredTransferRule {
   destination?: string;
   /** Si vrai, ignore aussi les transferts dans le sens inverse (destination → source) */
   bidirectional?: boolean;
+  /** Mot-clé ou regex optionnel permettant d'ignorer des opérations sans IBAN (ex: paiements carte) */
+  keyword?: string;
+  /** Indique si `keyword` doit être interprété comme une expression régulière */
+  isRegex?: boolean;
   /** Permet d'activer ou désactiver temporairement la règle (défaut : true) */
   enabled?: boolean;
 }

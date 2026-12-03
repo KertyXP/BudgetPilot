@@ -103,7 +103,7 @@ interface FilePreviewModalState {
           </div>
           <div class="flex flex-wrap gap-2">
             <a
-              routerLink="/categories"
+              routerLink="/transactions"
               [queryParams]="{ category: 'uncategorized' }"
               class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
             >

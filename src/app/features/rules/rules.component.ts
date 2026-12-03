@@ -148,6 +148,7 @@ interface IbanGroupStatRow {
                 class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
               >
                 <option value="" disabled>Choisir…</option>
+                <option [value]="IGNORE_RULE_TARGET">Ignorer (liste d’exclusion)</option>
                 @for (opt of state.flatCategoryOptions(); track opt.category.id) {
                   <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
                 }
@@ -167,7 +168,7 @@ interface IbanGroupStatRow {
 
           @if (ibanEntries().length === 0) {
             <div class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-              Aucune règle IBAN définie. Créez-en ici ou depuis l’écran « Catégories ».
+              Aucune règle IBAN définie. Créez-en ici ou depuis l’écran « Transactions ».
             </div>
           } @else {
             <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
@@ -281,6 +282,7 @@ interface IbanGroupStatRow {
                 class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
               >
                 <option value="" disabled>Choisir…</option>
+                <option [value]="IGNORE_RULE_TARGET">Ignorer (liste d’exclusion)</option>
                 @for (opt of state.flatCategoryOptions(); track opt.category.id) {
                   <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
                 }
@@ -396,7 +398,7 @@ interface IbanGroupStatRow {
             <p class="font-semibold">À quoi servent les groupes d’IBAN ?</p>
             <p class="mt-1 leading-relaxed text-teal-800/90 dark:text-teal-300/90">
               Lorsqu’un commerçant (ex. un restaurant) change d’IBAN ou utilise plusieurs comptes,
-              regroupez ses IBAN ici ou directement depuis l’écran « Catégories » en cochant
+              regroupez ses IBAN ici ou directement depuis l’écran « Transactions » en cochant
               plusieurs transactions. Leurs montants sont alors consolidés sous un même nom dans le
               tableau de bord et la vue groupée.
             </p>
@@ -460,10 +462,10 @@ interface IbanGroupStatRow {
               Aucun groupe d’IBAN défini pour le moment. Créez-en un ci-dessus ou cochez plusieurs
               transactions dans l’écran
               <a
-                routerLink="/categories"
+                routerLink="/transactions"
                 class="font-semibold text-teal-600 hover:underline dark:text-teal-400"
               >
-                Catégories
+                Transactions
               </a>
               .
             </div>
@@ -578,7 +580,7 @@ interface IbanGroupStatRow {
                       </p>
                       <div class="flex flex-wrap items-center gap-2 text-xs">
                         <a
-                          routerLink="/categories"
+                          routerLink="/transactions"
                           [queryParams]="{ category: 'all', q: row.group.name }"
                           class="font-medium text-teal-700 hover:underline dark:text-teal-400"
                         >
@@ -618,6 +620,7 @@ export class RulesComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
 
   readonly activeTab = signal<RulesTab>('iban');
+  readonly IGNORE_RULE_TARGET = '__ignore__';
 
   // Form IBAN
   ibanInput = '';
@@ -695,6 +698,21 @@ export class RulesComponent implements OnInit {
     const iban = normalizeIban(this.ibanInput);
     if (!iban || !this.ibanCategoryId) return;
 
+    if (this.ibanCategoryId === this.IGNORE_RULE_TARGET) {
+      const ok = await this.state.addIgnoredTransferRule({
+        label: this.ibanMerchant.trim() || iban,
+        destination: iban,
+        bidirectional: true,
+        enabled: true,
+      });
+      if (ok) {
+        this.ibanInput = '';
+        this.ibanMerchant = '';
+        this.ibanCategoryId = '';
+      }
+      return;
+    }
+
     const current = this.state.rules();
     const updated: RulesConfig = {
       ...current,
@@ -764,6 +782,34 @@ export class RulesComponent implements OnInit {
     const current = this.state.rules();
     const editId = this.editingKeywordId();
     const merchant = this.kwMerchant.trim() || pattern;
+
+    if (this.kwCategoryId === this.IGNORE_RULE_TARGET) {
+      const nextIgnored = [
+        {
+          id: this.state.generateId('ign'),
+          label: merchant,
+          keyword: pattern,
+          isRegex: this.kwIsRegex,
+          enabled: true,
+        },
+        ...(current.ignoredTransferRules ?? []),
+      ];
+      const nextKeywords = editId
+        ? current.keywordRules.filter((r) => r.id !== editId)
+        : current.keywordRules;
+      const ok = await this.state.updateRulesAndRecategorize(
+        {
+          ...current,
+          keywordRules: nextKeywords,
+          ignoredTransferRules: nextIgnored,
+        },
+        `Règle d’exclusion « ${merchant} » ajoutée.`,
+      );
+      if (ok) {
+        this.cancelEditKeyword();
+      }
+      return;
+    }
 
     let updatedKeywords: KeywordRule[];
     if (editId) {

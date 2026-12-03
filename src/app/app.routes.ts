@@ -17,23 +17,22 @@ export const routes: Routes = [
     canActivate: [projectGuard],
   },
   {
-    path: 'categories',
-    loadComponent: () =>
-      import('./features/categories/categories.component').then((m) => m.CategoriesComponent),
-    canActivate: [projectGuard],
-  },
-  {
-    path: 'pareto',
-    redirectTo: 'categories',
-    pathMatch: 'full',
-  },
-  {
     path: 'transactions',
     loadComponent: () =>
       import('./features/transactions/transactions.component').then(
         (m) => m.TransactionsComponent,
       ),
     canActivate: [projectGuard],
+  },
+  {
+    path: 'categories',
+    redirectTo: 'transactions',
+    pathMatch: 'full',
+  },
+  {
+    path: 'pareto',
+    redirectTo: 'transactions',
+    pathMatch: 'full',
   },
   {
     path: 'rules',

@@ -353,7 +353,7 @@ interface TopMerchant {
               <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Catégorisées</p>
               @if (kpis().categorizedPct < 100) {
                 <a
-                  routerLink="/categories"
+                  routerLink="/transactions"
                   [queryParams]="{ category: 'uncategorized' }"
                   class="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                 >
@@ -661,6 +661,7 @@ interface TopMerchant {
             </div>
             <a
               routerLink="/transactions"
+              [queryParams]="{ category: 'all' }"
               class="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
             >
               Toutes les transactions →

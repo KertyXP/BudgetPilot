@@ -528,32 +528,53 @@ export class BudgetStateService {
   }
 
   /**
-   * Ajoute une règle de transfert ignoré (source / destination) et réévalue toutes les transactions.
+   * Ajoute une règle de transfert/opération ignoré(e) (IBAN source/destination ou mot-clé)
+   * et réévalue toutes les transactions.
    */
   async addIgnoredTransferRule(rule: Omit<IgnoredTransferRule, 'id'>): Promise<boolean> {
+    return this.addIgnoredTransferRulesBatch([rule]);
+  }
+
+  /**
+   * Ajoute un lot de règles d'exclusion (transferts IBAN ou mots-clés) en une seule opération
+   * atomique et réévalue toutes les transactions sur Google Drive.
+   */
+  async addIgnoredTransferRulesBatch(
+    rulesToAdd: Omit<IgnoredTransferRule, 'id'>[],
+  ): Promise<boolean> {
+    const validRules: IgnoredTransferRule[] = [];
+    for (const rule of rulesToAdd) {
+      const source = rule.source?.trim() || undefined;
+      const destination = rule.destination?.trim() || undefined;
+      const keyword = rule.keyword?.trim() || undefined;
+      if (!source && !destination && !keyword) continue;
+
+      validRules.push({
+        id: this.generateId('ign'),
+        label: rule.label?.trim() || undefined,
+        source,
+        destination,
+        bidirectional: keyword ? undefined : (rule.bidirectional ?? true),
+        keyword,
+        isRegex: keyword ? Boolean(rule.isRegex) : undefined,
+        enabled: rule.enabled ?? true,
+      });
+    }
+
+    if (validRules.length === 0) return false;
+
     const current = this._rules();
-    const source = rule.source?.trim() || undefined;
-    const destination = rule.destination?.trim() || undefined;
-    if (!source && !destination) return false;
-
-    const newRule: IgnoredTransferRule = {
-      id: this.generateId('ign'),
-      label: rule.label?.trim() || undefined,
-      source,
-      destination,
-      bidirectional: rule.bidirectional ?? true,
-      enabled: rule.enabled ?? true,
-    };
-
     const updated: RulesConfig = {
       ...current,
-      ignoredTransferRules: [newRule, ...(current.ignoredTransferRules ?? [])],
+      ignoredTransferRules: [...validRules, ...(current.ignoredTransferRules ?? [])],
     };
 
-    return this.updateRulesAndRecategorize(
-      updated,
-      `Règle d’exclusion de transfert « ${newRule.label || source || destination} » enregistrée.`,
-    );
+    const msg =
+      validRules.length === 1
+        ? `Règle d’exclusion « ${validRules[0].label || validRules[0].keyword || validRules[0].source || validRules[0].destination} » enregistrée.`
+        : `${validRules.length} règles ajoutées à la liste d’exclusion.`;
+
+    return this.updateRulesAndRecategorize(updated, msg);
   }
 
   /**

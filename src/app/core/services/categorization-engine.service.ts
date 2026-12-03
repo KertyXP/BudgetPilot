@@ -124,6 +124,14 @@ export class CategorizationEngineService {
       return false;
     }
 
+    const kwPattern = (rule.keyword ?? '').trim();
+    if (kwPattern) {
+      return this.matchesKeywordRule(tx, {
+        pattern: kwPattern,
+        isRegex: Boolean(rule.isRegex),
+      });
+    }
+
     const srcPattern = (rule.source ?? '').trim();
     const dstPattern = (rule.destination ?? '').trim();
     if (!srcPattern && !dstPattern) {
