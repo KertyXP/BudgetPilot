@@ -1,0 +1,46 @@
+<div class="grid grid-cols-1 gap-4 sm:grid-cols-2" [class]="gridColsClass()">
+  @for (card of cards(); track card.id) {
+    <div
+      class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">
+          {{ card.label }}
+        </p>
+        @if (card.link) {
+          <a
+            [routerLink]="card.link.routerLink"
+            [queryParams]="card.link.queryParams"
+            class="text-[11px] font-semibold hover:underline"
+            [class]="card.link.colorClass"
+          >
+            {{ card.link.label }}
+          </a>
+        }
+      </div>
+
+      <p class="mt-2 text-2xl font-bold tabular-nums" [class]="card.valueClass">
+        @if (card.value === null) {
+          —
+        } @else if (card.format === 'currency') {
+          {{ card.prefix ?? '' }}{{ card.value | currency: 'EUR' : 'symbol' : '1.2-2' }}
+        } @else if (card.format === 'percent') {
+          {{ card.value | number: card.digitsInfo ?? '1.0-1' }} %
+        } @else {
+          {{ card.value }}
+        }
+      </p>
+
+      @if (card.secondaryCurrency) {
+        <p class="mt-1 text-[11px] tabular-nums text-slate-400">
+          {{ card.secondaryCurrency.label }} : {{ card.secondaryCurrency.prefix ?? ''
+          }}{{ card.secondaryCurrency.amount | currency: 'EUR' : 'symbol' : '1.2-2' }}
+        </p>
+      } @else if (card.secondaryText) {
+        <p class="mt-1 text-[11px] tabular-nums text-slate-400">
+          {{ card.secondaryText }}
+        </p>
+      }
+    </div>
+  }
+</div>

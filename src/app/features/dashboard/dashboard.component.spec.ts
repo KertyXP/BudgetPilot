@@ -555,4 +555,97 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
     component.periodMode.set('all');
     expect(component.canNavigatePeriod()).toBe(false);
   });
+
+  it('rend tous les sous-composants du tableau de bord et propage les interactions via Input/Output', () => {
+    const rules = signal<RulesConfig>(createDefaultRulesConfig());
+    const allTransactions = signal<Transaction[]>([
+      {
+        id: 'exp_1',
+        date: '2026-04-10',
+        amount: -120,
+        currency: 'EUR',
+        counterpartyName: 'DELHAIZE',
+        merchantName: 'Delhaize',
+        details: 'Courses',
+        categoryId: 'alimentation-courses',
+      },
+      {
+        id: 'inc_1',
+        date: '2026-04-01',
+        amount: 3000,
+        currency: 'EUR',
+        counterpartyName: 'EMPLOYEUR SA',
+        merchantName: 'Employeur SA',
+        details: 'Salaire avril',
+        categoryId: 'revenus-salaire',
+      },
+      {
+        id: 'ic_1',
+        date: '2026-04-05',
+        amount: -500,
+        currency: 'EUR',
+        accountIban: 'BE10000000000001',
+        counterpartyIban: 'BE99000000000099',
+        counterpartyName: 'EPARGNE PERSO',
+        details: 'Virement vers épargne',
+        ignoredTransfer: true,
+      },
+    ]);
+
+    const activeTransactions = computed(() =>
+      allTransactions().filter((tx) => !tx.ignoredTransfer),
+    );
+    const interAccountTransactions = computed(() =>
+      allTransactions().filter((tx) => Boolean(tx.ignoredTransfer)),
+    );
+    const categoryMap = computed(() => {
+      const map = new Map<string, Category>();
+      for (const c of rules().categories) map.set(c.id, c);
+      return map;
+    });
+
+    const mockState = {
+      transactions: allTransactions.asReadonly(),
+      activeTransactions,
+      interAccountTransactions,
+      interAccountCount: computed(() => interAccountTransactions().length),
+      rules: rules.asReadonly(),
+      categoryMap,
+      getIbanGroupForIban: () => null,
+      getTransactionFileTag: () => null,
+      getCategoryFullLabel: (id?: string, fallback = 'Non catégorisé') =>
+        getCategoryFullLabel(id, categoryMap(), fallback),
+      getCategoryColor: (id?: string, fallback = '#94a3b8') =>
+        getCategoryEffectiveColor(id, categoryMap(), fallback),
+    };
+
+    TestBed.configureTestingModule({
+      imports: [DashboardComponent],
+      providers: [
+        provideRouter([]),
+        { provide: BudgetStateService, useValue: mockState },
+        { provide: ThemeService, useValue: { isDark: signal(false).asReadonly() } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.textContent).toContain('Tableau de bord');
+    expect(el.textContent).toContain('Top 10 des commerçants');
+    expect(el.textContent).toContain('Delhaize');
+
+    // Bascule vers Rentrées
+    fixture.componentInstance.switchTab('income');
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Top 10 des sources de rentrées');
+    expect(el.textContent).toContain('Employeur SA');
+
+    // Bascule vers Intercomptes
+    fixture.componentInstance.switchTab('interaccount');
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Opérations intercompte');
+    expect(el.textContent).toContain('EPARGNE PERSO');
+  });
 });

@@ -1,0 +1,41 @@
+<div
+  class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3"
+  [class]="bannerClass()"
+>
+  <div class="flex items-center gap-2 text-sm" [class]="textClass()">
+    <span class="h-3 w-3 shrink-0 rounded-full" [style.background-color]="dotColor()"></span>
+    <span>{{ prefixLabel() }}</span>
+    <span class="font-bold">{{ label() }}</span>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-2">
+    @if (parentLabel()) {
+      <button
+        type="button"
+        (click)="selectParentRequested.emit()"
+        class="rounded-lg border bg-white px-3 py-1.5 text-xs font-medium dark:bg-slate-900"
+        [class]="secondaryBtnClass()"
+      >
+        ← {{ parentLabel() }}
+      </button>
+    }
+    @if (showViewTransactions()) {
+      <button
+        type="button"
+        (click)="viewTransactionsRequested.emit()"
+        class="rounded-lg px-3 py-1.5 text-xs font-semibold text-white"
+        [class]="primaryBtnClass()"
+      >
+        Voir les transactions
+      </button>
+    }
+    <button
+      type="button"
+      (click)="clearRequested.emit()"
+      class="rounded-lg border bg-white px-3 py-1.5 text-xs font-medium dark:bg-slate-900"
+      [class]="secondaryBtnClass()"
+    >
+      Effacer le filtre
+    </button>
+  </div>
+</div>

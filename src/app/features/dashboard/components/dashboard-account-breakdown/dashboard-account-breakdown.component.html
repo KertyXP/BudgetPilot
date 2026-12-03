@@ -1,0 +1,28 @@
+@if (accounts().length > 0) {
+  <div
+    class="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs shadow-xs dark:border-slate-800 dark:bg-slate-900"
+  >
+    <span class="font-semibold text-slate-500 dark:text-slate-400">Par compte :</span>
+    @for (acc of accounts(); track acc.key) {
+      <span
+        class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium"
+        [style.background-color]="acc.color + '1a'"
+        [style.color]="acc.color"
+      >
+        <span class="h-1.5 w-1.5 rounded-full" [style.background-color]="acc.color"></span>
+        <span>{{ acc.label }} :</span>
+        <strong class="tabular-nums text-emerald-600 dark:text-emerald-400">
+          +{{ acc.income | currency: 'EUR' : 'symbol' : '1.2-2' }}
+        </strong>
+        @if (showOutflows()) {
+          <span class="opacity-40">/</span>
+          <strong class="tabular-nums text-sky-600 dark:text-sky-400">
+            -{{ acc.expenses | currency: 'EUR' : 'symbol' : '1.2-2' }}
+          </strong>
+        } @else {
+          <span class="opacity-70">({{ acc.count }})</span>
+        }
+      </span>
+    }
+  </div>
+}
