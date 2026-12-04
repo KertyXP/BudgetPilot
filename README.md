@@ -1,115 +1,115 @@
 # BudgetPilot
 
-Application web personnelle d'analyse budgétaire **Zero-Database / BYOS (Bring Your Own Storage)** construite avec **Angular**, **Tailwind CSS**, **Chart.js**, **PapaParse**, **PWA (`@angular/pwa`)** et des **Vercel Serverless Functions** pour le flux OAuth 2.0 sécurisé.
+Personal **Zero-Database / BYOS (Bring Your Own Storage)** budget analysis web app built with **Angular**, **Tailwind CSS**, **Chart.js**, **PapaParse**, **PWA (`@angular/pwa`)**, and **Vercel Serverless Functions** for secure OAuth 2.0 authentication.
 
-Toutes vos données financières restent exclusivement dans votre **Google Drive personnel** : aucune base de données externe, aucun serveur ne stocke vos transactions.
+All of your financial data stays exclusively in your **personal Google Drive**: no external database, and no server stores your transactions.
 
 ---
 
-## Architecture & Arborescence Google Drive
+## Architecture & Google Drive Structure
 
-L'application utilise le scope restreint `https://www.googleapis.com/auth/drive.file` : elle ne peut accéder qu'aux dossiers et fichiers qu'elle crée elle-même.
+The app uses the restricted `https://www.googleapis.com/auth/drive.file` scope: it can only access folders and files that it creates itself.
 
-Structure créée automatiquement dans votre Drive :
+Structure automatically created in your Drive:
 
 ```text
 Budget_App_Projets/
- └── <Nom_Du_Projet>/           (ex: Budget_2026)
-      ├── regles.json           (Catégories + règles IBAN + règles mots-clés/regex)
-      ├── transactions.json     (Transactions consolidées et dédupliquées SHA-256)
-      └── exports_bruts/        (Archive horodatée de vos fichiers CSV Fortis bruts)
+ └── <Project_Name>/            (e.g., Budget_2026)
+      ├── regles.json           (Categories + IBAN rules + keyword/regex rules)
+      ├── transactions.json     (Consolidated and SHA-256 deduplicated transactions)
+      └── exports_bruts/        (Timestamped archive of your raw Fortis CSV files)
 ```
 
-### Fonctionnalités principales
-- **Authentification OAuth 2.0 durable (Authorization Code Flow)** : échange serveur du code via `/api/auth/login`, stockage du `refresh_token` dans un cookie `HttpOnly; Secure; SameSite=Lax; Path=/api/auth`, rafraîchissement transparent sur erreur `401` via `authInterceptor` avec file d'attente mutualisée.
-- **Import CSV BNP Paribas Fortis Belgique** : détection automatique UTF-8 / ISO-8859-1 (Windows-1252), séparateur `;`, montants européens (`-12,50`, `1.250,00`), dates `DD/MM/YYYY`, déduplication incrémentale SHA-256 (basée sur `Numéro de séquence` ou empreinte + compteur journalier `#1/#2`), archivage automatique du CSV brut.
-- **Moteur de catégorisation & Workflow Pareto 80/20** : priorité `manualOverride > ibanRules > keywordRules > Non catégorisé`, regroupement des opérations non catégorisées par volume absolu décroissant pour catégoriser 80 % des dépenses en quelques clics.
-- **Tableau de bord interactif** : filtres par mois / trimestre / année / plage personnalisée, exclusion des transferts internes, 5 KPIs, Donut cliquable par catégorie, graphique barres empilées mensuelles + courbe des revenus, Top 10 des commerçants.
-- **Protection contre les conflits Drive** : vérification optimiste du `modifiedTime` avant chaque `PATCH` avec modale de résolution (recharger ou forcer l'écrasement).
-- **PWA Mobile-First** : installable sur Android / iOS avec barre de navigation inférieure dédiée.
+### Key Features
+- **Persistent OAuth 2.0 Authentication (Authorization Code Flow)**: server-side code exchange via `/api/auth/login`, `refresh_token` stored in an `HttpOnly; Secure; SameSite=Lax; Path=/api/auth` cookie, transparent refresh on `401` errors via `authInterceptor` with a shared queue.
+- **BNP Paribas Fortis Belgium CSV Import**: automatic UTF-8 / ISO-8859-1 (Windows-1252) detection, `;` delimiter, European amounts (`-12,50`, `1.250,00`), `DD/MM/YYYY` dates, incremental SHA-256 deduplication (based on sequence number or fingerprint + daily counter `#1/#2`), automatic archiving of raw CSV files.
+- **Categorization Engine & 80/20 Pareto Workflow**: priority `manualOverride > ibanRules > keywordRules > Uncategorized`, grouping uncategorized transactions by descending absolute volume to categorize 80% of spending in just a few clicks.
+- **Interactive Dashboard**: filters by month / quarter / year / custom range, exclusion of internal transfers, 5 KPIs, clickable category Donut chart, monthly stacked bar chart + income line, Top 10 merchants.
+- **Drive Conflict Protection**: optimistic `modifiedTime` check before every `PATCH` with a resolution modal (reload or force overwrite).
+- **Mobile-First PWA**: installable on Android / iOS with a dedicated bottom navigation bar.
 
 ---
 
-## 1. Configuration Google Cloud Console
+## 1. Google Cloud Console Setup
 
-1. Rendez-vous sur [Google Cloud Console](https://console.cloud.google.com/) et créez un nouveau projet (ex. `BudgetPilot`).
-2. **Activer l'API Google Drive** :
-   - Menu **API et services → Bibliothèque**
-   - Recherchez **Google Drive API** et cliquez sur **Activer**.
-3. **Configurer l'écran de consentement OAuth** :
-   - Menu **Google Auth Platform** (ou **API et services → Écran de consentement OAuth**)
-   - Choisissez le type **Externe** (pour un compte Gmail personnel).
-   - Remplissez le nom de l'application (`BudgetPilot`) et votre adresse e-mail.
-   - Dans **Champs d'application (Scopes)**, ajoutez :
+1. Go to [Google Cloud Console](https://console.cloud.google.com/) and create a new project (e.g., `BudgetPilot`).
+2. **Enable the Google Drive API**:
+   - Menu **APIs & Services → Library**
+   - Search for **Google Drive API** and click **Enable**.
+3. **Configure the OAuth Consent Screen**:
+   - Menu **Google Auth Platform** (or **APIs & Services → OAuth consent screen**)
+   - Choose **External** (for a personal Gmail account).
+   - Fill in the app name (`BudgetPilot`) and your email address.
+   - Under **Scopes**, add:
      `https://www.googleapis.com/auth/drive.file`
-   - Dans **Utilisateurs test**, ajoutez votre propre adresse e-mail Google (tant que l'application reste en mode *Test*, seuls les utilisateurs test autorisés peuvent se connecter ; note : en mode Test, Google expire les `refresh_token` après 7 jours — passez en mode *En production* si vous souhaitez un `refresh_token` durable sans ré-authentification hebdomadaire).
-4. **Créer l'ID Client OAuth 2.0** :
-   - Menu **Identifiants → Créer des identifiants → ID client OAuth**
-   - Type d'application : **Application Web**
-   - **Origines JavaScript autorisées** :
-     - `http://localhost:3000` (pour le développement local avec `vercel dev`)
-     - `https://votre-projet.vercel.app` (votre domaine de production Vercel)
-   - **URI de redirection autorisés** :
-     - `postmessage` (ou laissez vide si refusé par la console ; le flux popup Google Identity Services `initCodeClient` utilise `postmessage` implicitement avec l'origine JavaScript autorisée).
-   - Copiez le **Client ID** (`GOOGLE_CLIENT_ID`) et le **Client Secret** (`GOOGLE_CLIENT_SECRET`).
+   - Under **Test users**, add your own Google email address (while the app remains in *Testing* mode, only authorized test users can sign in; note: in Testing mode, Google expires `refresh_token` after 7 days — switch to *In production* for a persistent `refresh_token` without weekly re-authentication).
+4. **Create the OAuth 2.0 Client ID**:
+   - Menu **Credentials → Create Credentials → OAuth client ID**
+   - Application type: **Web application**
+   - **Authorized JavaScript origins**:
+     - `http://localhost:3000` (for local development with `vercel dev`)
+     - `https://your-project.vercel.app` (your Vercel production domain)
+   - **Authorized redirect URIs**:
+     - `postmessage` (or leave empty if rejected by the console; Google Identity Services popup flow `initCodeClient` uses `postmessage` implicitly with the authorized JavaScript origin).
+   - Copy the **Client ID** (`GOOGLE_CLIENT_ID`) and **Client Secret** (`GOOGLE_CLIENT_SECRET`).
 
 ---
 
-## 2. Lancement en local avec `vercel dev`
+## 2. Running Locally with `vercel dev`
 
-> **Important :** N'utilisez pas uniquement `ng serve` pour tester la connexion Google, car les endpoints Serverless `/api/auth/*` sont exécutés par Vercel. Utilisez `vercel dev` pour lancer Angular et les fonctions `/api` ensemble sur `http://localhost:3000`.
+> **Important:** Do not use `ng serve` alone to test Google sign-in, as the `/api/auth/*` Serverless endpoints are executed by Vercel. Use `vercel dev` to run Angular and the `/api` functions together on `http://localhost:3000`.
 
-1. Installez les dépendances :
+1. Install dependencies:
    ```bash
    npm install
    ```
-2. Installez la CLI Vercel si besoin :
+2. Install the Vercel CLI if needed:
    ```bash
    npm install -g vercel
    ```
-3. Créez un fichier `.env.local` à la racine du projet en copiant `.env.example` :
+3. Create a `.env.local` file at the project root by copying `.env.example`:
    ```bash
    cp .env.example .env.local
    ```
-   Puis renseignez vos identifiants Google Cloud :
+   Then fill in your Google Cloud credentials:
    ```env
-   GOOGLE_CLIENT_ID=votre-client-id.apps.googleusercontent.com
-   GOOGLE_CLIENT_SECRET=GOCSPX-votre-client-secret
+   GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+   GOOGLE_CLIENT_SECRET=GOCSPX-your-client-secret
    GOOGLE_REDIRECT_URI=postmessage
    ```
-4. Démarrez l'environnement complet (Angular + `/api/auth/*`) :
+4. Start the full environment (Angular + `/api/auth/*`):
    ```bash
    vercel dev
    ```
-5. Ouvrez **http://localhost:3000** dans Chrome, Edge ou Firefox (ces navigateurs considèrent `localhost` comme un contexte sécurisé permettant les cookies `Secure` + `HttpOnly`).
+5. Open **http://localhost:3000** in Chrome, Edge, or Firefox (these browsers treat `localhost` as a secure context allowing `Secure` + `HttpOnly` cookies).
 
 ---
 
-## 3. Déploiement sur Vercel
+## 3. Deploying to Vercel
 
-1. Poussez ce dépôt sur GitHub, GitLab ou Bitbucket.
-2. Importez le dépôt depuis votre [tableau de bord Vercel](https://vercel.com/new).
-3. Vercel détectera automatiquement `vercel.json` :
-   - **Build Command** : `npm run build`
-   - **Output Directory** : `dist/budget-pilot/browser`
-   - **Serverless Functions** : dossier `/api`
-4. Dans **Project Settings → Environment Variables**, ajoutez les 3 variables suivantes (pour *Production* et *Preview*) :
+1. Push this repository to GitHub, GitLab, or Bitbucket.
+2. Import the repository from your [Vercel dashboard](https://vercel.com/new).
+3. Vercel will automatically detect `vercel.json`:
+   - **Build Command**: `npm run build`
+   - **Output Directory**: `dist/budget-pilot/browser`
+   - **Serverless Functions**: `/api` folder
+4. In **Project Settings → Environment Variables**, add the following 3 variables (for *Production* and *Preview*):
    - `GOOGLE_CLIENT_ID`
    - `GOOGLE_CLIENT_SECRET`
    - `GOOGLE_REDIRECT_URI` = `postmessage`
-5. Lancez le déploiement, puis ajoutez l'URL finale (`https://votre-app.vercel.app`) dans les **Origines JavaScript autorisées** de votre ID Client OAuth sur Google Cloud Console.
+5. Deploy, then add the final URL (`https://your-app.vercel.app`) to the **Authorized JavaScript origins** of your OAuth Client ID in Google Cloud Console.
 
 ---
 
-## 4. Installation PWA sur smartphone
+## 4. Installing the PWA on Mobile
 
-- **Android (Chrome)** : ouvrez votre URL Vercel → menu `⋮` → **Installer l'application** (ou **Ajouter à l'écran d'accueil**).
-- **iOS (Safari)** : ouvrez votre URL Vercel → bouton **Partager** → **Sur l'écran d'accueil**.
+- **Android (Chrome)**: open your Vercel URL → `⋮` menu → **Install app** (or **Add to Home screen**).
+- **iOS (Safari)**: open your Vercel URL → **Share** button → **Add to Home Screen**.
 
 ---
 
-## Scripts utiles
+## Useful Scripts
 
-- `npm run build` : build de production Angular + Service Worker PWA (`ngsw`).
-- `npm test` : exécution des tests unitaires (Vitest) pour le parser CSV BNP Paribas Fortis et le moteur de catégorisation Pareto.
-- `vercel dev` : serveur local complet (frontend Angular + Vercel Serverless Functions `/api`).
+- `npm run build`: Angular production build + PWA Service Worker (`ngsw`).
+- `npm test`: runs unit tests (Vitest) for the BNP Paribas Fortis CSV parser and the Pareto categorization engine.
+- `vercel dev`: full local dev server (Angular frontend + Vercel Serverless Functions `/api`).

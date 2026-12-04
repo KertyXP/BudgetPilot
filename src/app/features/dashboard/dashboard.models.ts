@@ -9,34 +9,34 @@ import {
   getLevel1Category,
 } from '../../models';
 
-export const FR_MONTHS_LONG = [
-  'Janvier',
-  'Février',
-  'Mars',
-  'Avril',
-  'Mai',
-  'Juin',
-  'Juillet',
-  'Août',
-  'Septembre',
-  'Octobre',
-  'Novembre',
-  'Décembre',
+export const MONTHS_LONG = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 
-export const FR_MONTHS_SHORT = [
-  'janv.',
-  'févr.',
-  'mars',
-  'avr.',
-  'mai',
-  'juin',
-  'juil.',
-  'août',
-  'sept.',
-  'oct.',
-  'nov.',
-  'déc.',
+export const MONTHS_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 
 export type PeriodMode = 'month' | 'quarter' | 'year' | 'last12m_avg' | 'all' | 'custom';
@@ -118,7 +118,7 @@ export function formatYearMonthShort(ym: string): string {
   const [yStr, mStr] = ym.split('-');
   const m = Number(mStr);
   if (Number.isFinite(m) && m >= 1 && m <= 12) {
-    return `${FR_MONTHS_SHORT[m - 1]} ${yStr}`;
+    return `${MONTHS_SHORT[m - 1]} ${yStr}`;
   }
   return ym;
 }
@@ -159,8 +159,8 @@ function computeRollingYearStart(endIso: string): string {
 }
 
 /**
- * Calcule une fenêtre glissante de 12 mois calendaires complets se terminant juste avant `anchorMonth`
- * (par ex. pour `anchorMonth = '2026-12'`, couvre du `2025-12-01` au `2026-11-30`).
+ * Computes a rolling window of 12 complete calendar months ending just before `anchorMonth`
+ * (e.g., for `anchorMonth = '2026-12'`, covers `2025-12-01` through `2026-11-30`).
  */
 export function computeRollingMonthWindow(
   anchorMonth: string,
@@ -237,7 +237,7 @@ export function accumulateAccountSummary(
       key: iban,
       label:
         iban === '__missing__'
-          ? 'Compte non renseigné'
+          ? 'Unspecified account'
           : tag
             ? `${tag.name} (${iban.slice(-4)})`
             : iban,
@@ -291,10 +291,10 @@ export function buildCategoryMonthlyBarDatasets(
   return Array.from(catTotals.entries()).map(([cid, monthMap]) => {
     const label =
       cid === UNCATEGORIZED_ID
-        ? 'Non catégorisé'
+        ? 'Uncategorized'
         : groupLevel === 2
           ? getCategoryFullLabel(cid, catMap)
-          : (catMap.get(cid)?.name ?? 'Non catégorisé');
+          : (catMap.get(cid)?.name ?? 'Uncategorized');
 
     const color =
       cid === UNCATEGORIZED_ID ? '#cbd5e1' : getCategoryEffectiveColor(cid, catMap, fallbackColor);

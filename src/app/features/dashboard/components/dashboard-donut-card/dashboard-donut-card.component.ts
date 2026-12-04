@@ -21,7 +21,7 @@ import { DashboardAccent, DonutSliceItem } from '../../dashboard.models';
 export class DashboardDonutCardComponent implements OnDestroy {
   readonly title = input.required<string>();
   readonly subtitle = input.required<string>();
-  readonly emptyMessage = input<string>('Aucune donnée sur cette période.');
+  readonly emptyMessage = input<string>('No data in this period.');
   readonly slices = input.required<DonutSliceItem[]>();
   readonly selectedId = input<string | null>(null);
   readonly highlightedParentId = input<string | null>(null);
@@ -124,8 +124,8 @@ export class DashboardDonutCardComponent implements OnDestroy {
                 label: (ctx) => {
                   const val = Number(ctx.raw ?? 0);
                   const pct = slices[ctx.dataIndex]?.sharePct ?? 0;
-                  const unit = isAvg ? ' €/mois' : ' €';
-                  return ` ${ctx.label}: ${val.toFixed(2)}${unit} (${pct.toFixed(1)} %)`;
+                  const unit = isAvg ? '/mo' : '';
+                  return ` ${ctx.label}: €${val.toFixed(2)}${unit} (${pct.toFixed(1)}%)`;
                 },
               },
             },

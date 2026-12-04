@@ -121,14 +121,14 @@ export class BudgetStateService {
 
   readonly interAccountCount = computed(() => this.interAccountTransactions().length);
 
-  /** Nombre de transactions existantes auxquelles il manque `accountIban` ou `sourceFileId` */
+  /** Number of existing transactions missing `accountIban` or `sourceFileId` */
   readonly legacyMetadataMissingCount = computed(
     () => this._transactions().filter((tx) => !tx.accountIban || !tx.sourceFileId).length,
   );
 
   /**
-   * Détecte les doublons corrompus (ex. même opération présente deux fois avec des `accountIban`
-   * ou IDs différents suite à un ancien import sans IBAN de compte).
+   * Detects corrupted duplicates (e.g., same transaction appearing twice with different
+   * `accountIban` or IDs from a legacy import without account IBAN).
    */
   readonly suspectedDuplicateCount = computed(() => {
     const seenSeq = new Set<string>();
@@ -148,7 +148,7 @@ export class BudgetStateService {
         const ibanKey = normalizeIban(tx.accountIban) || '__none__';
         const ibans = seenUnnumbered.get(contentKey);
         if (ibans) {
-          // Même opération exacte présente à la fois sans IBAN et avec IBAN -> doublon legacy
+          // Exact same transaction present both without IBAN and with IBAN -> legacy duplicate
           if (ibans.has('__none__') !== (ibanKey === '__none__')) {
             duplicates++;
           }
@@ -162,7 +162,7 @@ export class BudgetStateService {
     return duplicates;
   });
 
-  /** Liste des comptes (IBAN propres + IBAN contreparties) détectés dans les transactions */
+  /** List of accounts (own IBANs + counterparty IBANs) detected in transactions */
   readonly detectedIbans = computed(() => {
     const ownIbans = new Set<string>();
     const counterparties = new Map<string, string>();
@@ -202,7 +202,7 @@ export class BudgetStateService {
     this.engine.buildParetoGroups(this._transactions(), this._rules()),
   );
 
-  getCategoryFullLabel(categoryId?: string, fallback = 'Non catégorisé'): string {
+  getCategoryFullLabel(categoryId?: string, fallback = 'Uncategorized'): string {
     return getCategoryFullLabel(categoryId, this.categoryMap(), fallback);
   }
 
@@ -217,9 +217,9 @@ export class BudgetStateService {
   }
 
   /**
-   * Retourne le tag de fichier (nom + couleur) associé à une transaction :
+   * Returns the file tag (name + color) associated with a transaction:
    * 1. via `tx.sourceFileId` -> `importedFileTags`
-   * 2. repli via `tx.accountIban` -> `accountFileTags` (pour les transactions déjà importées)
+   * 2. fallback via `tx.accountIban` -> `accountFileTags` (for previously imported transactions)
    */
   getTransactionFileTag(tx: Transaction): FileTag | null {
     const tagMap = this.fileTagMap();
@@ -251,9 +251,9 @@ export class BudgetStateService {
       this._projects.set(list);
       return list;
     } catch (err) {
-      const msg = this.extractError(err, 'Impossible de lister vos projets Google Drive.');
+      const msg = this.extractError(err, 'Unable to list your Google Drive projects.');
       this._syncError.set(msg);
-      this.toast.error('Erreur Google Drive', msg);
+      this.toast.error('Google Drive Error', msg);
       throw err;
     } finally {
       this._isLoadingProjects.set(false);
@@ -267,12 +267,12 @@ export class BudgetStateService {
       const project = await this.drive.createProject(name);
       this._projects.update((prev) => [project, ...prev]);
       await this.selectProject(project);
-      this.toast.success('Projet créé', `Le dossier « ${project.name} » est prêt sur Google Drive.`);
+      this.toast.success('Project Created', `Folder "${project.name}" is ready on Google Drive.`);
       return project;
     } catch (err) {
-      const msg = this.extractError(err, 'Échec de création du projet.');
+      const msg = this.extractError(err, 'Failed to create project.');
       this._syncError.set(msg);
-      this.toast.error('Création impossible', msg);
+      this.toast.error('Creation Failed', msg);
       throw err;
     } finally {
       this._isLoadingProject.set(false);
@@ -293,9 +293,9 @@ export class BudgetStateService {
       this._transactions.set(categorized);
       this.saveLastProjectId(project.id);
     } catch (err) {
-      const msg = this.extractError(err, `Impossible d’ouvrir le projet « ${project.name} ».`);
+      const msg = this.extractError(err, `Unable to open project "${project.name}".`);
       this._syncError.set(msg);
-      this.toast.error('Chargement échoué', msg);
+      this.toast.error('Load Failed', msg);
       throw err;
     } finally {
       this._isLoadingProject.set(false);
@@ -321,7 +321,7 @@ export class BudgetStateService {
     const current = this.activeProject();
     if (!current) return;
     await this.selectProject(current);
-    this.toast.info('Données synchronisées', 'Les fichiers ont été rechargés depuis Google Drive.');
+    this.toast.info('Data Synced', 'Files have been reloaded from Google Drive.');
   }
 
   closeProject(): void {
@@ -340,12 +340,12 @@ export class BudgetStateService {
   }
 
   /**
-   * Sauvegarde les règles, recatégorise toutes les transactions en mémoire
-   * et synchronise `regles.json` + `transactions.json` sur Google Drive.
+   * Saves rules, recategorizes all transactions in memory,
+   * and syncs `regles.json` + `transactions.json` to Google Drive.
    */
   async updateRulesAndRecategorize(
     newRules: RulesConfig,
-    successMessage = 'Règles enregistrées sur Google Drive.',
+    successMessage = 'Rules saved to Google Drive.',
     forceOverwrite = false,
     clearManualOverrideIds?: string[],
   ): Promise<boolean> {
@@ -397,7 +397,7 @@ export class BudgetStateService {
         transactionsModifiedTime: newTxModTime,
       });
 
-      this.toast.success('Synchronisé', successMessage);
+      this.toast.success('Synced', successMessage);
       return true;
     } catch (err) {
       if (err instanceof DriveConflictError) {
@@ -416,7 +416,7 @@ export class BudgetStateService {
         });
         return false;
       }
-      this.toast.error('Erreur de sauvegarde', this.extractError(err, 'Échec de sauvegarde Drive.'));
+      this.toast.error('Save Error', this.extractError(err, 'Failed to save to Drive.'));
       return false;
     } finally {
       this._isSaving.set(false);
@@ -424,15 +424,15 @@ export class BudgetStateService {
   }
 
   /**
-   * Ajoute rapidement une règle IBAN ou mot-clé (depuis l'écran Catégories ou Règles).
+   * Quickly adds an IBAN or keyword rule (from Transactions or Rules screen).
    */
   async addRuleAndRecategorize(params: BatchRuleEntry): Promise<boolean> {
     return this.addRulesBatchAndRecategorize([params]);
   }
 
   /**
-   * Ajoute ou met à jour un lot de règles (IBAN et/ou mots-clés) en une seule opération atomique
-   * et recatégorise toutes les transactions sur Google Drive.
+   * Adds or updates a batch of rules (IBAN and/or keyword) in a single atomic operation
+   * and recategorizes all transactions on Google Drive.
    */
   async addRulesBatchAndRecategorize(
     entries: BatchRuleEntry[],
@@ -516,8 +516,8 @@ export class BudgetStateService {
 
     const message =
       appliedCount === 1
-        ? `Règle « ${validEntries[0].merchant.trim() || validEntries[0].pattern.trim()} » enregistrée et transactions recatégorisées.`
-        : `${appliedCount} règles enregistrées et transactions recatégorisées.`;
+        ? `Rule "${validEntries[0].merchant.trim() || validEntries[0].pattern.trim()}" saved and transactions recategorized.`
+        : `${appliedCount} rules saved and transactions recategorized.`;
 
     return this.updateRulesAndRecategorize(
       updated,
@@ -528,16 +528,16 @@ export class BudgetStateService {
   }
 
   /**
-   * Ajoute une règle de transaction intercompte (IBAN source/destination ou mot-clé)
-   * et réévalue toutes les transactions.
+   * Adds an inter-account transaction rule (source/destination IBAN or keyword)
+   * and re-evaluates all transactions.
    */
   async addInterAccountRule(rule: Omit<IgnoredTransferRule, 'id'>): Promise<boolean> {
     return this.addInterAccountRulesBatch([rule]);
   }
 
   /**
-   * Ajoute un lot de règles intercompte (transferts IBAN ou mots-clés) en une seule opération
-   * atomique et réévalue toutes les transactions sur Google Drive.
+   * Adds a batch of inter-account rules (IBAN transfers or keywords) in a single atomic
+   * operation and re-evaluates all transactions on Google Drive.
    */
   async addInterAccountRulesBatch(
     rulesToAdd: Omit<IgnoredTransferRule, 'id'>[],
@@ -571,15 +571,15 @@ export class BudgetStateService {
 
     const msg =
       validRules.length === 1
-        ? `Règle intercompte « ${validRules[0].label || validRules[0].keyword || validRules[0].source || validRules[0].destination} » enregistrée.`
-        : `${validRules.length} règles intercompte ajoutées.`;
+        ? `Inter-account rule "${validRules[0].label || validRules[0].keyword || validRules[0].source || validRules[0].destination}" saved.`
+        : `${validRules.length} inter-account rules added.`;
 
     return this.updateRulesAndRecategorize(updated, msg);
   }
 
   /**
-   * Ajoute un ou plusieurs IBAN dans un groupe existant ou crée un nouveau groupe d'IBAN.
-   * Un IBAN appartient toujours à au plus un seul groupe (s'il était dans un autre groupe, il en est retiré).
+   * Adds one or more IBANs to an existing group or creates a new IBAN group.
+   * An IBAN always belongs to at most one group (if it was in another group, it is moved).
    */
   async assignIbansToGroup(params: {
     ibans: string[];
@@ -640,15 +640,15 @@ export class BudgetStateService {
     };
 
     const msg = params.groupId
-      ? `${normalizedIbans.length} IBAN ajouté(s) au groupe « ${targetGroup.name} ».`
-      : `Groupe « ${targetGroup.name} » créé avec ${normalizedIbans.length} IBAN.`;
+      ? `${normalizedIbans.length} IBAN(s) added to group "${targetGroup.name}".`
+      : `Group "${targetGroup.name}" created with ${normalizedIbans.length} IBAN(s).`;
 
     const ok = await this.updateRulesAndRecategorize(updated, msg);
     return ok ? targetGroup : null;
   }
 
   /**
-   * Renomme un groupe d'IBAN existant et recatégorise les transactions.
+   * Renames an existing IBAN group and recategorizes transactions.
    */
   async renameIbanGroup(groupId: string, newName: string): Promise<boolean> {
     const cleanName = newName.trim();
@@ -661,12 +661,12 @@ export class BudgetStateService {
     const nextGroups = groups.map((g) => (g.id === groupId ? { ...g, name: cleanName } : g));
     return this.updateRulesAndRecategorize(
       { ...current, ibanGroups: nextGroups },
-      `Groupe d’IBAN renommé en « ${cleanName} ».`,
+      `IBAN group renamed to "${cleanName}".`,
     );
   }
 
   /**
-   * Retire un IBAN d'un groupe (supprime le groupe s'il ne contient plus aucun IBAN).
+   * Removes an IBAN from a group (deletes the group if it has no IBANs left).
    */
   async removeIbanFromGroup(groupId: string, iban: string): Promise<boolean> {
     const norm = normalizeIban(iban);
@@ -685,12 +685,12 @@ export class BudgetStateService {
 
     return this.updateRulesAndRecategorize(
       { ...current, ibanGroups: nextGroups },
-      `IBAN retiré du groupe « ${target.name} ».`,
+      `IBAN removed from group "${target.name}".`,
     );
   }
 
   /**
-   * Supprime un groupe d'IBAN entier (sans supprimer les règles IBAN individuelles).
+   * Deletes an entire IBAN group (without deleting individual IBAN rules).
    */
   async deleteIbanGroup(groupId: string): Promise<boolean> {
     const current = this._rules();
@@ -701,12 +701,12 @@ export class BudgetStateService {
     const nextGroups = groups.filter((g) => g.id !== groupId);
     return this.updateRulesAndRecategorize(
       { ...current, ibanGroups: nextGroups },
-      `Groupe d’IBAN « ${target.name} » supprimé.`,
+      `IBAN group "${target.name}" deleted.`,
     );
   }
 
   /**
-   * Force ou retire la catégorie manuelle sur une transaction isolée.
+   * Forces or clears the manual category on a single transaction.
    */
   async setManualCategoryOverride(
     transactionId: string,
@@ -722,7 +722,7 @@ export class BudgetStateService {
       if (tx.id !== transactionId) return tx;
 
       if (!categoryId || categoryId === UNCATEGORIZED_ID) {
-        // Retire l'override manuel et ré-applique les règles
+        // Remove manual override and re-apply rules
         return this.engine.categorizeTransaction(
           { ...tx, manualOverride: false, categoryId: undefined },
           currentRules,
@@ -755,7 +755,7 @@ export class BudgetStateService {
 
       this._transactions.set(updatedList);
       this._projectFiles.set({ ...files, transactionsModifiedTime: newTxModTime });
-      this.toast.success('Transaction mise à jour', 'Modification enregistrée sur Google Drive.');
+      this.toast.success('Transaction Updated', 'Changes saved to Google Drive.');
       return true;
     } catch (err) {
       if (err instanceof DriveConflictError) {
@@ -769,7 +769,7 @@ export class BudgetStateService {
         });
         return false;
       }
-      this.toast.error('Erreur de sauvegarde', this.extractError(err, 'Échec de sauvegarde Drive.'));
+      this.toast.error('Save Error', this.extractError(err, 'Failed to save to Drive.'));
       return false;
     } finally {
       this._isSaving.set(false);
@@ -777,7 +777,7 @@ export class BudgetStateService {
   }
 
   /**
-   * Force ou retire la catégorie manuelle sur un lot de transactions en une seule sauvegarde Drive.
+   * Forces or clears the manual category on a batch of transactions in a single Drive save.
    */
   async setManualCategoryOverrideBatch(
     transactionIds: string[],
@@ -832,8 +832,8 @@ export class BudgetStateService {
       this._transactions.set(updatedList);
       this._projectFiles.set({ ...files, transactionsModifiedTime: newTxModTime });
       this.toast.success(
-        'Transactions mises à jour',
-        `${changedCount} transaction(s) catégorisée(s) manuellement sur Google Drive.`,
+        'Transactions Updated',
+        `${changedCount} transaction(s) manually categorized on Google Drive.`,
       );
       return true;
     } catch (err) {
@@ -848,7 +848,7 @@ export class BudgetStateService {
         });
         return false;
       }
-      this.toast.error('Erreur de sauvegarde', this.extractError(err, 'Échec de sauvegarde Drive.'));
+      this.toast.error('Save Error', this.extractError(err, 'Failed to save to Drive.'));
       return false;
     } finally {
       this._isSaving.set(false);
@@ -856,7 +856,7 @@ export class BudgetStateService {
   }
 
   /**
-   * Met à jour les tags des fichiers CSV importés dans `regles.json` (sans réécrire `transactions.json`).
+   * Updates tags of imported CSV files in `regles.json` (without rewriting `transactions.json`).
    */
   async updateFileTags(
     fileTags: FileTag[],
@@ -889,7 +889,7 @@ export class BudgetStateService {
       this._rules.set(updatedRules);
       this._projectFiles.set({ ...files, rulesModifiedTime: newRulesModTime });
       if (successMessage) {
-        this.toast.success('Tags enregistrés', successMessage);
+        this.toast.success('Tags Saved', successMessage);
       }
       return true;
     } catch (err) {
@@ -910,7 +910,7 @@ export class BudgetStateService {
         });
         return false;
       }
-      this.toast.error('Erreur de sauvegarde', this.extractError(err, 'Échec de sauvegarde Drive.'));
+      this.toast.error('Save Error', this.extractError(err, 'Failed to save to Drive.'));
       return false;
     } finally {
       this._isSaving.set(false);
@@ -918,8 +918,8 @@ export class BudgetStateService {
   }
 
   /**
-   * Importe de nouvelles transactions dédupliquées, archive les CSV bruts dans `exports_bruts/`
-   * (sauf si `archiveFileId` est déjà fourni lors d'un ré-import) et sauvegarde `transactions.json`.
+   * Imports new deduplicated transactions, archives raw CSVs in `exports_bruts/`
+   * (unless `archiveFileId` is already provided during a re-import), and saves `transactions.json`.
    */
   async commitImportedTransactions(
     newTransactions: Transaction[],
@@ -942,8 +942,8 @@ export class BudgetStateService {
     try {
       const rules = this._rules();
 
-      // Archive les CSV bruts dans exports_bruts/ (sauf ré-import d'une archive existante)
-      // et récupère l'ID Drive de chaque fichier pour le lier aux transactions.
+      // Archive raw CSVs in exports_bruts/ (unless re-importing an existing archive)
+      // and capture each file's Drive ID to link it to transactions.
       const updatedImportedFileTags: Record<string, string> = {
         ...(rules.importedFileTags ?? {}),
       };
@@ -982,7 +982,7 @@ export class BudgetStateService {
           map.set(key, fileId);
           return;
         }
-        // Ne jamais écraser un fichier tagué par un fichier non tagué
+        // Never overwrite a tagged file with an untagged file
         const existingHasTag = Boolean(updatedImportedFileTags[existingId]);
         if (hasTag && !existingHasTag) {
           map.set(key, fileId);
@@ -1123,13 +1123,13 @@ export class BudgetStateService {
       });
 
       const summaryParts = [
-        `${uniqueToAdd.length} nouvelle(s) transaction(s) importée(s)`,
-        `${duplicateCount} doublon(s) ignoré(s)`,
+        `${uniqueToAdd.length} new transaction(s) imported`,
+        `${duplicateCount} duplicate(s) skipped`,
       ];
       if (enrichedCount > 0) {
-        summaryParts.push(`${enrichedCount} transaction(s) enrichie(s)`);
+        summaryParts.push(`${enrichedCount} transaction(s) enriched`);
       }
-      this.toast.success('Import terminé', `${summaryParts.join(', ')}.`);
+      this.toast.success('Import Complete', `${summaryParts.join(', ')}.`);
 
       return { imported: uniqueToAdd.length, duplicates: duplicateCount, enriched: enrichedCount };
     } catch (err) {
@@ -1151,8 +1151,8 @@ export class BudgetStateService {
         return null;
       }
       this.toast.error(
-        'Échec de l’import',
-        this.extractError(err, 'Impossible de sauvegarder les transactions sur Drive.'),
+        'Import Failed',
+        this.extractError(err, 'Unable to save transactions to Drive.'),
       );
       return null;
     } finally {
@@ -1161,11 +1161,11 @@ export class BudgetStateService {
   }
 
   /**
-   * Reconstruit et répare proprement `transactions.json` à partir des archives CSV de `exports_bruts/` :
-   * - Supprime les doublons corrompus (ex. anciens imports ayant attribué le mauvais `accountIban`),
-   * - Importe les transactions manquantes (ex. comptes dont les séquences entraient en collision),
-   * - Préserve tous les overrides manuels (`manualOverride`) et les transactions hors archives,
-   * - Reconstruit `accountFileTags` à partir des archives taguées et recatégorise le tout.
+   * Cleanly rebuilds and repairs `transactions.json` from CSV archives in `exports_bruts/`:
+   * - Removes corrupted duplicates (e.g., legacy imports that assigned the wrong `accountIban`),
+   * - Imports missing transactions (e.g., accounts whose sequence numbers collided),
+   * - Preserves all manual overrides (`manualOverride`) and non-archived transactions,
+   * - Rebuilds `accountFileTags` from tagged archives and recategorizes everything.
    */
   async rebuildTransactionsFromArchives(
     archives: {
@@ -1185,7 +1185,7 @@ export class BudgetStateService {
       const importedFileTags: Record<string, string> = { ...(rules.importedFileTags ?? {}) };
       const rebuiltAccountFileTags: Record<string, string> = {};
 
-      // 1. Fusionne les transactions canoniques de toutes les archives (ID = compte + séquence/hash)
+      // 1. Merge canonical transactions from all archives (ID = account + sequence/hash)
       const canonicalById = new Map<string, Transaction>();
       const canonicalSeqKeys = new Set<string>();
       const canonicalContentKeys = new Set<string>();
@@ -1221,7 +1221,7 @@ export class BudgetStateService {
         }
       }
 
-      // 2. Sauvegarde tous les overrides manuels de l'existant pour ne rien perdre
+      // 2. Preserve all existing manual overrides so nothing is lost
       const overrideById = new Map<string, { categoryId: string; merchantName?: string }>();
       const overrideBySeq = new Map<string, { categoryId: string; merchantName?: string }>();
       const overrideByContent = new Map<string, { categoryId: string; merchantName?: string }>();
@@ -1237,7 +1237,7 @@ export class BudgetStateService {
         }
       }
 
-      // 3. Applique les overrides manuels sur les transactions canoniques
+      // 3. Apply manual overrides onto canonical transactions
       const canonicalList: Transaction[] = Array.from(canonicalById.values()).map((tx) => {
         const seqKey = this.buildLegacySeqKey(tx);
         const override =
@@ -1255,8 +1255,8 @@ export class BudgetStateService {
         return tx;
       });
 
-      // 4. Conserve les éventuelles transactions existantes qui ne proviennent d'aucune archive
-      // (tout en éliminant les doublons / entrées corrompues qui correspondent à une archive)
+      // 4. Keep any existing transactions that did not come from any archive
+      // (while eliminating duplicates / corrupted entries matching an archive)
       const preservedOrphans: Transaction[] = [];
       let matchedExistingCount = 0;
       for (const tx of existingList) {
@@ -1317,8 +1317,8 @@ export class BudgetStateService {
       const removedDuplicates = Math.max(0, matchedExistingCount - canonicalList.length);
       const added = Math.max(0, canonicalList.length - matchedExistingCount + removedDuplicates);
       this.toast.success(
-        'Archives réparées & synchronisées',
-        `${finalList.length} transaction(s) propres au total (${removedDuplicates} doublon(s) corrompu(s) nettoyé(s)).`,
+        'Archives Repaired & Synced',
+        `${finalList.length} clean transaction(s) total (${removedDuplicates} corrupted duplicate(s) cleaned).`,
       );
 
       return { total: finalList.length, added, removedDuplicates };
@@ -1335,8 +1335,8 @@ export class BudgetStateService {
         return null;
       }
       this.toast.error(
-        'Échec de la réparation',
-        this.extractError(err, 'Impossible de reconstruire les transactions depuis les archives.'),
+        'Repair Failed',
+        this.extractError(err, 'Unable to rebuild transactions from archives.'),
       );
       return null;
     } finally {
@@ -1415,17 +1415,17 @@ export class BudgetStateService {
       const rawMessage = gErr?.message ?? '';
 
       if (reason === 'accessNotConfigured' || rawMessage.includes('has not been used in project')) {
-        return 'Google Drive API n’est pas activée sur votre projet Google Cloud Console (API et services → Bibliothèque → Google Drive API → Activer).';
+        return 'Google Drive API is not enabled on your Google Cloud Console project (APIs & Services → Library → Google Drive API → Enable).';
       }
       if (
         reason === 'insufficientPermissions' ||
         reason === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' ||
         rawMessage.includes('insufficient authentication scopes')
       ) {
-        return 'Permission Google Drive manquante : déconnectez-vous puis reconnectez-vous en cochant bien la case d’accès Google Drive sur l’écran de consentement.';
+        return 'Missing Google Drive permission: sign out and sign in again, making sure to check the Google Drive access box on the consent screen.';
       }
       if (rawMessage) {
-        return `Google Drive (${err.status}) : ${rawMessage}`;
+        return `Google Drive (${err.status}): ${rawMessage}`;
       }
     }
     if (err instanceof Error && err.message) {

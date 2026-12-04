@@ -13,7 +13,7 @@ export class DashboardTopCounterpartiesComponent {
   readonly title = input.required<string>();
   readonly subtitle = input.required<string>();
   readonly categoryLabel = input<string | null>(null);
-  readonly emptyMessage = input<string>('Aucune opération à classer pour ce filtre.');
+  readonly emptyMessage = input<string>('No transactions to rank for this filter.');
   readonly items = input.required<TopMerchant[]>();
   readonly accent = input<DashboardAccent>('indigo');
   readonly barColor = input.required<string>();
@@ -22,7 +22,7 @@ export class DashboardTopCounterpartiesComponent {
   readonly linkLabel = input.required<string>();
   readonly linkRouterLink = input<string>('/transactions');
   readonly linkQueryParams = input<Record<string, string>>({ category: 'all' });
-  readonly ibanGroupTooltip = input<string>('Montants cumulés sur plusieurs IBAN regroupés');
+  readonly ibanGroupTooltip = input<string>('Combined amounts across multiple grouped IBANs');
 
   readonly accentTextClass = computed(() =>
     this.accent() === 'emerald'

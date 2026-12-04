@@ -83,11 +83,11 @@ export class TransactionsComponent implements OnInit {
   readonly UNCATEGORIZED_ID = UNCATEGORIZED_ID;
   readonly INTERACCOUNT_CATEGORY_ID = INTERACCOUNT_CATEGORY_ID;
 
-  // Navigation catégories
+  // Category navigation
   readonly selectedCategory = signal<string>(UNCATEGORIZED_ID);
   readonly collapsedParents = signal<Set<string>>(new Set());
 
-  // Modales CRUD catégories, règles, groupes IBAN & détail
+  // Modals: categories CRUD, rules, IBAN groups & detail
   readonly isCategoryModalOpen = signal<boolean>(false);
   readonly editingCategory = signal<Category | null>(null);
   readonly subcategoryInitialParent = signal<Category | null>(null);
@@ -97,7 +97,7 @@ export class TransactionsComponent implements OnInit {
   readonly ibanGroupModalSourceTxs = signal<Transaction[]>([]);
   readonly detailTransaction = signal<Transaction | null>(null);
 
-  // Recherche, filtres avancés & affichage
+  // Search, advanced filters & display
   readonly searchText = signal<string>('');
   readonly searchAllCategories = signal<boolean>(false);
   readonly selectedAccountIban = signal<string>('all');
@@ -112,7 +112,7 @@ export class TransactionsComponent implements OnInit {
   readonly pageSize = signal<number>(50);
   readonly expandedGroups = signal<Set<string>>(new Set());
 
-  // Sélection multiple
+  // Multi-selection
   readonly selectedIds = signal<Set<string>>(new Set());
   private lastClickedTxIndex: number | null = null;
 
@@ -225,13 +225,13 @@ export class TransactionsComponent implements OnInit {
 
   readonly selectedCategoryMeta = computed(() => {
     const cat = this.selectedCategory();
-    if (cat === UNCATEGORIZED_ID) return { label: 'Sans catégorie', color: '#f59e0b' };
+    if (cat === UNCATEGORIZED_ID) return { label: 'Uncategorized', color: '#f59e0b' };
     if (cat === INTERACCOUNT_CATEGORY_ID) {
-      return { label: 'Transactions intercompte', color: '#0284c7' };
+      return { label: 'Inter-account transactions', color: '#0284c7' };
     }
-    if (cat === 'all') return { label: 'Toutes les catégories', color: '#6366f1' };
+    if (cat === 'all') return { label: 'All categories', color: '#6366f1' };
     return {
-      label: this.state.getCategoryFullLabel(cat, 'Catégorie'),
+      label: this.state.getCategoryFullLabel(cat, 'Category'),
       color: this.state.getCategoryColor(cat, '#6366f1'),
     };
   });
@@ -357,7 +357,7 @@ export class TransactionsComponent implements OnInit {
     return this.filteredTransactions().some((tx) => ids.has(tx.id));
   });
 
-  // --- Détail transaction ---
+  // --- Transaction detail ---
   openTransactionDetail(tx: Transaction): void {
     this.detailTransaction.set(tx);
   }
@@ -376,7 +376,7 @@ export class TransactionsComponent implements OnInit {
     this.openIbanGroupModalForTransactions([tx]);
   }
 
-  // --- CRUD Catégories ---
+  // --- Categories CRUD ---
   openCreateCategoryModal(): void {
     this.editingCategory.set(null);
     this.subcategoryInitialParent.set(null);
@@ -436,7 +436,7 @@ export class TransactionsComponent implements OnInit {
 
     const ok = await this.state.updateRulesAndRecategorize(
       { ...current, categories: updatedCategories },
-      editingCategoryId ? `Catégorie « ${name} » mise à jour.` : `Catégorie « ${name} » créée.`,
+      editingCategoryId ? `Category "${name}" updated.` : `Category "${name}" created.`,
     );
 
     if (ok) {
@@ -458,8 +458,8 @@ export class TransactionsComponent implements OnInit {
     const descendantCount = idsToRemove.size - 1;
     const confirmMsg =
       descendantCount > 0
-        ? `Supprimer la catégorie « ${cat.name} » ainsi que ses ${descendantCount} sous-catégorie(s) ?`
-        : `Supprimer la catégorie « ${cat.name} » ?`;
+        ? `Delete category "${cat.name}" and its ${descendantCount} subcategory(ies)?`
+        : `Delete category "${cat.name}"?`;
     if (!window.confirm(confirmMsg)) return;
 
     const updatedIbanRules = { ...current.ibanRules };
@@ -474,7 +474,7 @@ export class TransactionsComponent implements OnInit {
         ibanRules: updatedIbanRules,
         keywordRules: current.keywordRules.filter((r) => !idsToRemove.has(r.categoryId)),
       },
-      `Catégorie « ${cat.name} » supprimée.`,
+      `Category "${cat.name}" deleted.`,
     );
 
     if (ok && idsToRemove.has(this.selectedCategory())) {
@@ -482,7 +482,7 @@ export class TransactionsComponent implements OnInit {
     }
   }
 
-  // --- Navigation catégories & filtres ---
+  // --- Category navigation & filters ---
   selectCategory(categoryId: string): void {
     this.selectedCategory.set(categoryId);
     this.searchAllCategories.set(false);
@@ -589,7 +589,7 @@ export class TransactionsComponent implements OnInit {
     this.expandedGroups.update((curr) => toggleSetItem(curr, groupKey));
   }
 
-  // --- Sélection multiple ---
+  // --- Multi-selection ---
   toggleSingleTx(id: string): void {
     this.selectedIds.update((curr) => toggleSetItem(curr, id));
   }
@@ -651,7 +651,7 @@ export class TransactionsComponent implements OnInit {
     this.lastClickedTxIndex = null;
   }
 
-  // --- Catégorisation manuelle & intercompte ---
+  // --- Manual categorization & inter-account ---
   async onInlineCategoryOverride(event: InlineCategoryOverrideEvent): Promise<void> {
     await this.state.setManualCategoryOverride(
       event.txId,
@@ -671,8 +671,8 @@ export class TransactionsComponent implements OnInit {
     if (!group.iban) return;
     const source = group.sampleAccountIban;
     const msg = source
-      ? `Marquer comme intercompte tous les transferts bidirectionnels entre ${source} et ${group.iban} (${group.displayLabel}) ?`
-      : `Marquer comme intercompte tous les transferts impliquant le compte ${group.iban} (${group.displayLabel}) ?`;
+      ? `Mark all bidirectional transfers between ${source} and ${group.iban} (${group.displayLabel}) as inter-account?`
+      : `Mark all transfers involving account ${group.iban} (${group.displayLabel}) as inter-account?`;
     if (!window.confirm(msg)) return;
 
     const ok = await this.state.addInterAccountRule({
@@ -684,7 +684,7 @@ export class TransactionsComponent implements OnInit {
     if (ok) this.deselectIds(group.transactions.map((tx) => tx.id));
   }
 
-  // --- Modales IBAN & règles ---
+  // --- IBAN & rule modals ---
   openIbanGroupModal(): void {
     this.openIbanGroupModalForTransactions(this.selectedTransactions());
   }
@@ -692,8 +692,8 @@ export class TransactionsComponent implements OnInit {
   openIbanGroupModalForTransactions(txs: Transaction[]): void {
     if (!txs.some((tx) => Boolean(normalizeIban(tx.counterpartyIban)))) {
       this.toast.info(
-        'Aucun IBAN détecté',
-        'Sélectionnez au moins une transaction disposant d’un IBAN de contrepartie.',
+        'No IBAN Detected',
+        'Select at least one transaction with a counterparty IBAN.',
       );
       return;
     }

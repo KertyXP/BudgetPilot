@@ -19,8 +19,8 @@ import {
   computeRollingYearWindow,
 } from './dashboard.component';
 
-describe('DashboardComponent - moyenne mensuelle sur la dernière année', () => {
-  it('calcule une fenêtre glissante exacte de 12 mois avec diviseur = 12 quand l’historique dépasse 1 an', () => {
+describe('DashboardComponent - monthly average over the past year', () => {
+  it('computes an exact 12-month rolling window with divisor = 12 when history exceeds 1 year', () => {
     const win = computeRollingYearWindow(['2024-06-01', '2025-11-25', '2025-11-26', '2026-11-25']);
     expect(win).toEqual({
       from: '2025-11-26',
@@ -29,7 +29,7 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
     });
   });
 
-  it('gère les fins de mois et années bissextiles pour la fenêtre glissante', () => {
+  it('handles month-ends and leap years for the rolling window', () => {
     expect(computeRollingYearWindow(['2025-01-01', '2026-12-31'])).toEqual({
       from: '2026-01-01',
       to: '2026-12-31',
@@ -43,7 +43,7 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
     });
   });
 
-  it('adapte le diviseur au nombre de mois couverts lorsque l’historique est inférieur à 1 an', () => {
+  it('adapts the divisor to covered months when history is shorter than 1 year', () => {
     const win = computeRollingYearWindow(['2026-06-10', '2026-09-15', '2026-11-25']);
     expect(win).toEqual({
       from: '2025-11-26',
@@ -52,7 +52,7 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
     });
   });
 
-  it('divise KPIs, tranches de catégories, sous-catégories et top commerçants par 12 sans altérer les pourcentages', () => {
+  it('divides KPIs, category slices, subcategories, and top merchants by 12 without altering percentages', () => {
     const rules = signal<RulesConfig>(createDefaultRulesConfig());
     const activeTransactions = signal<Transaction[]>([
       // Hors fenêtre (> 1 an avant 2026-11-25) -> doit être exclu
@@ -131,7 +131,7 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
         );
       },
       getTransactionFileTag: () => null,
-      getCategoryFullLabel: (id?: string, fallback = 'Non catégorisé') =>
+      getCategoryFullLabel: (id?: string, fallback = 'Uncategorized') =>
         getCategoryFullLabel(id, categoryMap(), fallback),
       getCategoryColor: (id?: string, fallback = '#94a3b8') =>
         getCategoryEffectiveColor(id, categoryMap(), fallback),
@@ -201,7 +201,7 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
     ]);
   });
 
-  it('cumule dans Top 10 des commerçants les dépenses de plusieurs IBAN appartenant au même groupe d’IBAN', () => {
+  it('aggregates spending across multiple IBANs in the same IBAN group in Top 10 Merchants', () => {
     const rules = signal<RulesConfig>({
       ...createDefaultRulesConfig(),
       ibanGroups: [
@@ -257,7 +257,7 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
         );
       },
       getTransactionFileTag: () => null,
-      getCategoryFullLabel: (id?: string, fallback = 'Non catégorisé') =>
+      getCategoryFullLabel: (id?: string, fallback = 'Uncategorized') =>
         getCategoryFullLabel(id, categoryMap(), fallback),
       getCategoryColor: (id?: string, fallback = '#94a3b8') =>
         getCategoryEffectiveColor(id, categoryMap(), fallback),
@@ -286,7 +286,7 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
     ]);
   });
 
-  it('gère les 3 onglets du tableau de bord (Dépenses, Rentrées, Intercomptes) et leurs filtres dédiés', () => {
+  it('handles the 3 dashboard tabs (Expenses, Income, Inter-account) and their dedicated filters', () => {
     const rules = signal<RulesConfig>({
       ...createDefaultRulesConfig(),
       ignoredTransferRules: [
@@ -377,7 +377,7 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
       categoryMap,
       getIbanGroupForIban: () => null,
       getTransactionFileTag: () => null,
-      getCategoryFullLabel: (id?: string, fallback = 'Non catégorisé') =>
+      getCategoryFullLabel: (id?: string, fallback = 'Uncategorized') =>
         getCategoryFullLabel(id, categoryMap(), fallback),
       getCategoryColor: (id?: string, fallback = '#94a3b8') =>
         getCategoryEffectiveColor(id, categoryMap(), fallback),
@@ -445,7 +445,7 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
     expect(component.filteredInterAccountTransactions()).toHaveLength(2);
   });
 
-  it('navigue entre périodes précédente et suivante (année, trimestre, mois, plage personnalisée)', () => {
+  it('navigates between previous and next periods (year, quarter, month, custom range)', () => {
     const rules = signal<RulesConfig>(createDefaultRulesConfig());
     const categoryMap = computed(() => {
       const map = new Map<string, Category>();
@@ -462,7 +462,7 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
       categoryMap,
       getIbanGroupForIban: () => null,
       getTransactionFileTag: () => null,
-      getCategoryFullLabel: (id?: string, fallback = 'Non catégorisé') =>
+      getCategoryFullLabel: (id?: string, fallback = 'Uncategorized') =>
         getCategoryFullLabel(id, categoryMap(), fallback),
       getCategoryColor: (id?: string, fallback = '#94a3b8') =>
         getCategoryEffectiveColor(id, categoryMap(), fallback),
@@ -556,7 +556,7 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
     expect(component.canNavigatePeriod()).toBe(false);
   });
 
-  it('rend tous les sous-composants du tableau de bord et propage les interactions via Input/Output', () => {
+  it('renders all dashboard sub-components and propagates interactions via Input/Output', () => {
     const rules = signal<RulesConfig>(createDefaultRulesConfig());
     const allTransactions = signal<Transaction[]>([
       {
@@ -613,7 +613,7 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
       categoryMap,
       getIbanGroupForIban: () => null,
       getTransactionFileTag: () => null,
-      getCategoryFullLabel: (id?: string, fallback = 'Non catégorisé') =>
+      getCategoryFullLabel: (id?: string, fallback = 'Uncategorized') =>
         getCategoryFullLabel(id, categoryMap(), fallback),
       getCategoryColor: (id?: string, fallback = '#94a3b8') =>
         getCategoryEffectiveColor(id, categoryMap(), fallback),
@@ -632,20 +632,20 @@ describe('DashboardComponent - moyenne mensuelle sur la dernière année', () =>
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
 
-    expect(el.textContent).toContain('Tableau de bord');
-    expect(el.textContent).toContain('Top 10 des commerçants');
+    expect(el.textContent).toContain('Dashboard');
+    expect(el.textContent).toContain('Top 10 Merchants');
     expect(el.textContent).toContain('Delhaize');
 
-    // Bascule vers Rentrées
+    // Switch to Income tab
     fixture.componentInstance.switchTab('income');
     fixture.detectChanges();
-    expect(el.textContent).toContain('Top 10 des sources de rentrées');
+    expect(el.textContent).toContain('Top 10 Income Sources');
     expect(el.textContent).toContain('Employeur SA');
 
-    // Bascule vers Intercomptes
+    // Switch to Inter-account tab
     fixture.componentInstance.switchTab('interaccount');
     fixture.detectChanges();
-    expect(el.textContent).toContain('Opérations intercompte');
+    expect(el.textContent).toContain('Inter-account transactions');
     expect(el.textContent).toContain('EPARGNE PERSO');
   });
 });

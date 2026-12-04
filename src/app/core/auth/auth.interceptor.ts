@@ -20,10 +20,10 @@ function withBearerToken(req: HttpRequest<unknown>, token: string): HttpRequest<
 }
 
 /**
- * Intercepteur fonctionnel :
- * - Injecte automatiquement le Bearer access_token sur les appels Google Drive API.
- * - Sur réponse 401, déclenche un rafraîchissement mutualisé (/api/auth/refresh)
- *   puis rejoue la requête initiale de manière transparente.
+ * Functional interceptor:
+ * - Automatically injects the Bearer access_token on Google Drive API calls.
+ * - On 401 response, triggers a shared refresh (/api/auth/refresh)
+ *   then transparently replays the original request.
  */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   if (!req.url.startsWith(GOOGLE_API_PREFIX)) {

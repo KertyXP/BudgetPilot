@@ -1,7 +1,7 @@
 {
   "name": "BudgetPilot",
   "short_name": "BudgetPilot",
-  "description": "Analyse budgétaire personnelle Zero-Database sur Google Drive",
+  "description": "Zero-Database personal budget analysis on Google Drive",
   "theme_color": "#4f46e5",
   "background_color": "#0f172a",
   "display": "standalone",

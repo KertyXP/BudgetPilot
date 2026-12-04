@@ -1,20 +1,20 @@
 <form (ngSubmit)="submit()">
   <app-modal-dialog
-    title="Grouper des IBAN"
-    subtitle="Regroupez plusieurs IBAN d’un même commerçant (ex. un restaurant qui a changé de compte) pour cumuler facilement vos dépenses."
+    title="Group IBANs"
+    subtitle="Group multiple IBANs from the same merchant (e.g., a restaurant that changed accounts) to easily consolidate your spending."
     maxWidth="md"
     [compact]="true"
     (closed)="closed.emit()"
   >
     <div class="space-y-4">
-      <!-- IBAN sélectionnés -->
+      <!-- Selected IBANs -->
       <div
         class="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-800/40"
       >
         <p
           class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
         >
-          {{ preview().length }} IBAN à regrouper
+          {{ preview().length }} IBAN(s) to group
         </p>
         <ul class="max-h-28 space-y-1.5 overflow-y-auto pr-1 text-xs">
           @for (item of preview(); track item.iban) {
@@ -44,17 +44,17 @@
           <p
             class="mt-2 border-t border-slate-200/70 pt-1.5 text-[11px] text-amber-700 dark:border-slate-700 dark:text-amber-300"
           >
-            {{ noIbanCount() }} opération(s) sans IBAN ignorée(s).
+            {{ noIbanCount() }} transaction(s) without an IBAN skipped.
           </p>
         }
       </div>
 
-      <!-- Option 1 : Choisir un groupe existant -->
+      <!-- Option 1: Choose an existing group -->
       @if (ibanGroups().length > 0) {
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">
-              Groupe existant ({{ ibanGroups().length }})
+              Existing group ({{ ibanGroups().length }})
             </span>
             <a
               routerLink="/rules"
@@ -62,7 +62,7 @@
               (click)="closed.emit()"
               class="text-[11px] font-medium text-teal-700 hover:underline dark:text-teal-400"
             >
-              Gérer →
+              Manage →
             </a>
           </div>
 
@@ -72,7 +72,7 @@
               name="ibanGroupSearch"
               [ngModel]="searchText()"
               (ngModelChange)="searchText.set($event)"
-              placeholder="Filtrer les groupes…"
+              placeholder="Filter groups…"
               class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
             />
           }
@@ -125,14 +125,14 @@
               </button>
             } @empty {
               <p class="py-2 text-center text-xs text-slate-400">
-                Aucun groupe ne correspond à ce filtre.
+                No groups match this filter.
               </p>
             }
           </div>
         </div>
       }
 
-      <!-- Option 2 : Créer un nouveau groupe -->
+      <!-- Option 2: Create a new group -->
       <div
         class="rounded-2xl border p-3 transition"
         [class]="
@@ -151,7 +151,7 @@
             (change)="mode.set('new')"
             class="h-3.5 w-3.5 border-slate-300 text-teal-600 focus:ring-teal-500"
           />
-          Créer un nouveau groupe
+          Create a new group
         </label>
         <input
           type="text"
@@ -159,7 +159,7 @@
           [ngModel]="newGroupName()"
           (ngModelChange)="newGroupName.set($event); mode.set('new')"
           (focus)="mode.set('new')"
-          placeholder="Ex : Pizzeria Mario, Pharmacie du Centre…"
+          placeholder="E.g.: Pizzeria Mario, Central Pharmacy…"
           class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
         />
       </div>
@@ -171,7 +171,7 @@
         (click)="closed.emit()"
         class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
       >
-        Annuler
+        Cancel
       </button>
       <button
         type="submit"
@@ -179,11 +179,11 @@
         class="rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-50"
       >
         @if (isSaving()) {
-          Enregistrement…
+          Saving…
         } @else if (mode() === 'new') {
-          Créer le groupe
+          Create group
         } @else {
-          Ajouter au groupe
+          Add to group
         }
       </button>
     </div>

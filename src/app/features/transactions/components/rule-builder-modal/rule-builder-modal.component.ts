@@ -213,7 +213,7 @@ export class RuleBuilderModalComponent implements OnInit {
     if (this.ruleBuilderMode() === 'single_keyword') {
       const pattern = this.singleKwPattern.trim();
       if (this.singleKwIsRegex && !isValidRegex(pattern)) {
-        this.toast.error('Regex invalide', 'Veuillez vérifier votre expression régulière.');
+        this.toast.error('Invalid regex', 'Please check your regular expression.');
         return null;
       }
       return [
@@ -233,8 +233,8 @@ export class RuleBuilderModalComponent implements OnInit {
       if (!draft.enabled || !pattern) continue;
       if (draft.ruleType === 'keyword' && draft.isRegex && !isValidRegex(pattern)) {
         this.toast.error(
-          'Regex invalide',
-          `Le motif « ${pattern} » n’est pas une expression régulière valide.`,
+          'Invalid regex',
+          `The pattern "${pattern}" is not a valid regular expression.`,
         );
         return null;
       }

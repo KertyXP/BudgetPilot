@@ -31,14 +31,14 @@ import { BudgetStateService } from '../../core/services/budget-state.service';
             </div>
             <div>
               <h2 id="conflict-title" class="text-lg font-semibold text-slate-900 dark:text-white">
-                Conflit de synchronisation Google Drive
+                Google Drive Sync Conflict
               </h2>
               <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                Le fichier
+                The file
                 <code class="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium dark:bg-slate-800">
                   {{ conflict.fileType === 'rules' ? 'regles.json' : 'transactions.json' }}
                 </code>
-                a été modifié sur un autre appareil depuis votre dernier chargement.
+                was modified on another device since your last load.
               </p>
             </div>
           </div>
@@ -47,13 +47,13 @@ import { BudgetStateService } from '../../core/services/budget-state.service';
             class="mt-4 grid grid-cols-1 gap-2 rounded-xl bg-slate-50 p-3.5 text-xs dark:bg-slate-800/70 sm:grid-cols-2"
           >
             <div>
-              <span class="block text-slate-500 dark:text-slate-400">Version locale chargée</span>
+              <span class="block text-slate-500 dark:text-slate-400">Loaded local version</span>
               <span class="mt-0.5 block font-medium text-slate-800 dark:text-slate-200">
                 {{ conflict.localModifiedTime | date: 'dd/MM/yyyy HH:mm:ss' }}
               </span>
             </div>
             <div>
-              <span class="block text-slate-500 dark:text-slate-400">Dernière version Drive</span>
+              <span class="block text-slate-500 dark:text-slate-400">Latest Drive version</span>
               <span class="mt-0.5 block font-medium text-amber-700 dark:text-amber-300">
                 {{ conflict.remoteModifiedTime | date: 'dd/MM/yyyy HH:mm:ss' }}
               </span>
@@ -66,21 +66,21 @@ import { BudgetStateService } from '../../core/services/budget-state.service';
               (click)="state.dismissConflict()"
               class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             >
-              Annuler
+              Cancel
             </button>
             <button
               type="button"
               (click)="state.resolveConflictForceOverwrite()"
               class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-medium text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-900/60"
             >
-              Écraser Drive
+              Overwrite Drive
             </button>
             <button
               type="button"
               (click)="state.resolveConflictReload()"
               class="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500"
             >
-              Recharger les données (recommandé)
+              Reload Data (recommended)
             </button>
           </div>
         </div>

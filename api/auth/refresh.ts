@@ -22,7 +22,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   if (!clientId || !clientSecret) {
     res.status(500).json({
       error: 'SERVER_MISCONFIGURED',
-      message: 'Variables OAuth Google non configurées sur le serveur.',
+      message: 'Google OAuth variables are not configured on the server.',
     });
     return;
   }
@@ -33,7 +33,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   if (!refreshToken) {
     res.status(401).json({
       error: 'NO_REFRESH_TOKEN',
-      message: 'Aucune session active trouvée.',
+      message: 'No active session found.',
     });
     return;
   }
@@ -58,12 +58,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       clearRefreshTokenCookie(res);
       res.status(401).json({
         error: data.error ?? 'REFRESH_FAILED',
-        message: data.error_description ?? 'Session expirée ou révoquée. Veuillez vous reconnecter.',
+        message: data.error_description ?? 'Session expired or revoked. Please sign in again.',
       });
       return;
     }
 
-    // Si Google renvoie un refresh_token rotatif, on met à jour le cookie
+    // If Google returns a rotating refresh_token, update the cookie
     if (data.refresh_token) {
       setRefreshTokenCookie(res, data.refresh_token);
     }
@@ -74,7 +74,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       token_type: data.token_type ?? 'Bearer',
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Erreur interne';
+    const message = err instanceof Error ? err.message : 'Internal error';
     res.status(500).json({ error: 'INTERNAL_ERROR', message });
   }
 }

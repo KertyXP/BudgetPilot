@@ -23,7 +23,7 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
         <aside
           class="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 lg:flex"
         >
-          <!-- Logo + Projet actif -->
+          <!-- Logo + Active project -->
           <div class="border-b border-slate-100 p-5 dark:border-slate-800">
             <div class="flex items-center gap-2.5">
               <div
@@ -47,14 +47,14 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
             >
               <div class="min-w-0">
                 <span class="block text-[10px] font-medium uppercase tracking-wider text-slate-400">
-                  Projet Drive
+                  Drive Project
                 </span>
                 <span class="block truncate font-semibold text-slate-900 dark:text-white">
                   {{ state.activeProject()?.name }}
                 </span>
               </div>
               <span class="text-[11px] font-medium text-indigo-600 dark:text-indigo-400">
-                Changer
+                Switch
               </span>
             </button>
           </div>
@@ -78,7 +78,7 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
                   d="M13.5 10.5H21A7.5 7.5 0 0013.5 3v7.5z"
                 />
               </svg>
-              Tableau de bord
+              Dashboard
             </a>
 
             <a
@@ -117,7 +117,7 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
                   d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"
                 />
               </svg>
-              Import CSV
+              CSV Import
             </a>
 
             <a
@@ -132,7 +132,7 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
                   d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75"
                 />
               </svg>
-              Règles auto
+              Auto Rules
             </a>
 
             <a
@@ -152,11 +152,11 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
                   d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
                 />
               </svg>
-              Configuration
+              Settings
             </a>
           </nav>
 
-          <!-- Pied de sidebar -->
+          <!-- Sidebar Footer -->
           <div class="space-y-2 border-t border-slate-100 p-3 dark:border-slate-800">
             <div class="flex items-center gap-2">
               <button
@@ -179,14 +179,14 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
                     d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"
                   />
                 </svg>
-                {{ state.isSaving() ? 'Synchro…' : 'Synchroniser' }}
+                {{ state.isSaving() ? 'Syncing…' : 'Sync' }}
               </button>
 
               <button
                 type="button"
                 (click)="theme.toggle()"
                 class="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                [title]="theme.isDark() ? 'Mode clair' : 'Mode sombre'"
+                [title]="theme.isDark() ? 'Light mode' : 'Dark mode'"
               >
                 @if (theme.isDark()) {
                   <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -213,12 +213,12 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
               (click)="logout()"
               class="w-full rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
             >
-              Déconnexion Google
+              Sign out of Google
             </button>
           </div>
         </aside>
 
-        <!-- Barre supérieure Mobile (PWA) -->
+        <!-- Mobile Top Bar (PWA) -->
         <header
           class="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90 lg:hidden"
         >
@@ -236,7 +236,7 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
               <p class="truncate text-sm font-bold leading-tight text-slate-900 dark:text-white">
                 {{ state.activeProject()?.name }}
               </p>
-              <p class="text-[10px] text-indigo-600 dark:text-indigo-400">Changer de projet</p>
+              <p class="text-[10px] text-indigo-600 dark:text-indigo-400">Switch project</p>
             </div>
           </button>
 
@@ -245,8 +245,8 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
               routerLink="/settings"
               routerLinkActive="bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400"
               class="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-              aria-label="Configuration"
-              title="Configuration"
+              aria-label="Settings"
+              title="Settings"
             >
               <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                 <path
@@ -262,7 +262,7 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
               (click)="state.reloadCurrentProject()"
               [disabled]="state.isLoadingProject() || state.isSaving()"
               class="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-              aria-label="Synchroniser Google Drive"
+              aria-label="Sync Google Drive"
             >
               <svg
                 class="h-5 w-5"
@@ -283,7 +283,7 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
               type="button"
               (click)="theme.toggle()"
               class="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-              aria-label="Changer de thème"
+              aria-label="Toggle theme"
             >
               @if (theme.isDark()) {
                 <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -306,14 +306,14 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
           </div>
         </header>
 
-        <!-- Zone principale -->
+        <!-- Main content area -->
         <main class="pb-24 lg:pb-10 lg:pl-64">
           <div class="mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
             <router-outlet />
           </div>
         </main>
 
-        <!-- Bottom Navigation Mobile (PWA) -->
+        <!-- Mobile Bottom Navigation (PWA) -->
         <nav
           class="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 lg:hidden"
         >
@@ -374,7 +374,7 @@ import { ConflictModalComponent } from './shared/components/conflict-modal.compo
                 d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75"
               />
             </svg>
-            Règles
+            Rules
           </a>
         </nav>
       </div>

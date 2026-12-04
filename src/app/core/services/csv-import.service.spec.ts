@@ -9,7 +9,7 @@ describe('CsvImportService (BNP Paribas Fortis)', () => {
     service = TestBed.inject(CsvImportService);
   });
 
-  it('parse correctement les montants au format européen et anglo-saxon', () => {
+  it('correctly parses European and Anglo-Saxon number formats', () => {
     expect(service.parseEuropeanAmount('-12,50')).toBe(-12.5);
     expect(service.parseEuropeanAmount('-4.00')).toBe(-4);
     expect(service.parseEuropeanAmount('1.250,00')).toBe(1250);
@@ -19,7 +19,7 @@ describe('CsvImportService (BNP Paribas Fortis)', () => {
     expect(service.parseEuropeanAmount('')).toBeNull();
   });
 
-  it('parse correctement les dates DD/MM/YYYY en ISO YYYY-MM-DD', () => {
+  it('correctly parses DD/MM/YYYY dates into ISO YYYY-MM-DD', () => {
     expect(service.parseDateToIso('15/03/2026')).toBe('2026-03-15');
     expect(service.parseDateToIso('25/11/2026')).toBe('2026-11-25');
     expect(service.parseDateToIso('01-12-2025')).toBe('2025-12-01');
@@ -27,7 +27,7 @@ describe('CsvImportService (BNP Paribas Fortis)', () => {
     expect(service.parseDateToIso('31/02/2026')).toBeNull();
   });
 
-  it('parse le format réel BNP Paribas Fortis (Nº de séquence incomplet "2026-", paiement carte, Statut Accepté/Refusé, Communication + Détails)', async () => {
+  it('parses the real BNP Paribas Fortis format (incomplete sequence "2026-", card payment, Accepted/Refused status, Communication + Details)', async () => {
     const csv = [
       "Nº de séquence;Date d'exécution;Date valeur;Montant;Devise du compte;Numéro de compte;Type de transaction;Contrepartie;Nom de la contrepartie;Communication;Détails;Statut;Motif du refus",
       '2026-;25/11/2026;24/11/2026;-4.00;EUR;BE75001744947851;Paiement par carte;;;;PAIEMENT AVEC LA CARTE DE DEBIT NUMERO 4871 04XX XXXX 8858 DR LAURENT GUIOT NAMUR 24/11/2026 VISA DEBIT - Google Pay REFERENCE BANQUE : 2611251424241850 DATE VALEUR : 24/11/2026 ;Accepté;',
@@ -38,12 +38,12 @@ describe('CsvImportService (BNP Paribas Fortis)', () => {
 
     const res = await service.parseFortisCsvText(csv, 'CSV_2026-11-25-20.28.csv', 'UTF-8', new Set());
 
-    // La ligne "Refusé" est ignorée avec un avertissement
+    // The "Refusé" row is skipped with a warning
     expect(res.warnings.length).toBe(1);
     expect(res.warnings[0]).toContain('Refusé');
     expect(res.warnings[0]).toContain('Solde insuffisant');
 
-    // Les 2 lignes avec "2026-" ne doivent PAS entrer en collision entre elles !
+    // The 2 rows with "2026-" must NOT collide with each other!
     expect(res.parsedTransactions.length).toBe(3);
     expect(res.newTransactions.length).toBe(3);
     expect(res.duplicateCount).toBe(0);
@@ -71,7 +71,7 @@ describe('CsvImportService (BNP Paribas Fortis)', () => {
     expect(wire.details).toContain('VIREMENT EUROPEEN');
   });
 
-  it('déduplique par numéro de séquence valide et gère 2 paiements identiques le même jour sans séquence', async () => {
+  it('deduplicates by valid sequence number and handles 2 identical same-day payments without sequence', async () => {
     const csv = [
       "Numéro de séquence;Date d'exécution;Date valeur;Montant;Devise du compte;Compte de la contrepartie;Nom de la contrepartie;Détails",
       '2026-0001;15/03/2026;15/03/2026;-45,80;EUR;BE68 5390 0754 7034;DELHAIZE SA;PAIEMENT PAR CARTE DELHAIZE',
@@ -98,7 +98,7 @@ describe('CsvImportService (BNP Paribas Fortis)', () => {
     expect(secondPass.duplicateCount).toBe(5);
   });
 
-  it('ne crée pas de faux doublons entre deux comptes Fortis ayant le même numéro de séquence', async () => {
+  it('does not create false duplicates between two Fortis accounts sharing the same sequence number', async () => {
     const account1Csv = [
       "Nº de séquence;Date d'exécution;Date valeur;Montant;Devise du compte;Numéro de compte;Type de transaction;Contrepartie;Nom de la contrepartie;Communication;Détails;Statut;Motif du refus",
       '2026-00275;10/05/2026;10/05/2026;-42.00;EUR;BE75001744947851;Paiement par carte;;;;DELHAIZE NAMUR;Accepté;',
@@ -125,7 +125,7 @@ describe('CsvImportService (BNP Paribas Fortis)', () => {
     expect(second.newTransactions[0].id).not.toBe(first.newTransactions[0].id);
   });
 
-  it('reste rétrocompatible avec les anciens IDs sans IBAN de compte (déduplique le même compte, importe un autre compte)', async () => {
+  it('remains backward-compatible with legacy IDs without account IBAN (deduplicates same account, imports another account)', async () => {
     const legacyId = await service.computeDeterministicId(
       {
         sequenceNumber: '2026-00275',
@@ -150,7 +150,7 @@ describe('CsvImportService (BNP Paribas Fortis)', () => {
       },
     ];
 
-    // Ré-import du MÊME compte -> doit être ignoré comme doublon malgré le changement de format d'ID
+    // Re-importing the SAME account -> must be skipped as duplicate despite ID format change
     const sameAccountCsv = [
       "Nº de séquence;Date d'exécution;Date valeur;Montant;Devise du compte;Numéro de compte;Type de transaction;Contrepartie;Nom de la contrepartie;Communication;Détails;Statut;Motif du refus",
       '2026-00275;10/05/2026;10/05/2026;-42.00;EUR;BE75001744947851;Paiement par carte;;;;DELHAIZE NAMUR;Accepté;',
@@ -164,7 +164,7 @@ describe('CsvImportService (BNP Paribas Fortis)', () => {
     expect(sameAccountRes.newTransactions.length).toBe(0);
     expect(sameAccountRes.duplicateCount).toBe(1);
 
-    // Import d'un AUTRE compte avec le même numéro de séquence -> doit être importé !
+    // Importing ANOTHER account with the same sequence number -> must be imported!
     const otherAccountCsv = [
       "Nº de séquence;Date d'exécution;Date valeur;Montant;Devise du compte;Numéro de compte;Type de transaction;Contrepartie;Nom de la contrepartie;Communication;Détails;Statut;Motif du refus",
       '2026-00275;24/11/2026;24/11/2026;3705.10;EUR;BE85001335001906;Virement en euros;BE73240053666060;NSI;/A/ 301126 REMUNERATION;VIREMENT EN EUROS NSI;Accepté;',
@@ -180,7 +180,7 @@ describe('CsvImportService (BNP Paribas Fortis)', () => {
     expect(otherAccountRes.newTransactions[0].counterpartyName).toBe('NSI');
   });
 
-  it('déduplique aussi les anciennes transactions sans numéro de séquence ni accountIban lors d’un ré-import', async () => {
+  it('also deduplicates legacy transactions without sequence number or accountIban on re-import', async () => {
     const legacyUnnumberedId = await service.computeDeterministicId(
       {
         date: '2026-11-25',
@@ -214,7 +214,7 @@ describe('CsvImportService (BNP Paribas Fortis)', () => {
     expect(res.duplicateCount).toBe(1);
   });
 
-  it('ne bloque pas un second compte si une ancienne transaction d’un autre compte porte un accountIban corrompu sur le même numéro de séquence', async () => {
+  it('does not block a second account if a legacy transaction from another account has a corrupted accountIban on the same sequence number', async () => {
     const legacyId = await service.computeDeterministicId(
       {
         sequenceNumber: '2026-00275',
@@ -226,7 +226,7 @@ describe('CsvImportService (BNP Paribas Fortis)', () => {
       new Map(),
     );
 
-    // Scénario réel : ancienne transaction du compte 7851 ayant reçu par erreur l'IBAN 1906
+    // Real-world scenario: legacy transaction from account 7851 mistakenly tagged with IBAN 1906
     const corruptedExisting = [
       {
         id: legacyId,

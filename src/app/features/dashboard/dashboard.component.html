@@ -1,8 +1,8 @@
 <div class="space-y-6">
-  <!-- En-tête + Filtres de période -->
+  <!-- Header + Period filters -->
   <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
     <div>
-      <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Tableau de bord</h1>
+      <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Dashboard</h1>
     </div>
 
     <app-dashboard-period-bar
@@ -26,25 +26,25 @@
       class="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900"
     >
       <h2 class="text-lg font-semibold text-slate-900 dark:text-white">
-        Aucune transaction dans ce projet
+        No transactions in this project
       </h2>
       <p class="mx-auto mt-1 max-w-md text-sm text-slate-500 dark:text-slate-400">
-        Importez votre premier export CSV BNP Paribas Fortis pour voir apparaître vos KPIs et
-        graphiques budgétaires.
+        Import your first BNP Paribas Fortis CSV export to see your KPIs and
+        budget charts appear.
       </p>
       <a
         routerLink="/import"
         class="mt-6 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
       >
-        Importer un fichier CSV
+        Import a CSV file
       </a>
     </div>
   } @else {
-    <!-- 3 Onglets : Dépenses / Rentrées / Intercomptes -->
+    <!-- 3 Tabs: Expenses / Income / Inter-account -->
     <div
       class="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800"
       role="tablist"
-      aria-label="Vues du tableau de bord"
+      aria-label="Dashboard views"
     >
       @for (tab of dashboardTabs(); track tab.id) {
         @let isActive = activeTab() === tab.id;
@@ -75,7 +75,7 @@
       }
     </div>
 
-    <!-- Bandeau de filtre actif (catégorie ou groupe intercompte) -->
+    <!-- Active filter banner (category or inter-account group) -->
     @if (activeFilterBanner(); as banner) {
       <app-dashboard-filter-banner
         [prefixLabel]="banner.prefixLabel"
@@ -90,10 +90,10 @@
       />
     }
 
-    <!-- Cartes KPI -->
+    <!-- KPI Cards -->
     <app-dashboard-kpi-grid [cards]="activeKpiCards()" />
 
-    <!-- Répartition par compte (Rentrées & Intercomptes) -->
+    <!-- Account Breakdown (Income & Inter-account) -->
     @if (activeTab() === 'income') {
       <app-dashboard-account-breakdown [accounts]="incomeAccountBreakdown()" />
     } @else if (activeTab() === 'interaccount') {
@@ -108,22 +108,22 @@
         class="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900"
       >
         <h2 class="text-base font-semibold text-slate-900 dark:text-white">
-          Aucune transaction intercompte sur cette période
+          No inter-account transactions in this period
         </h2>
         <p class="mx-auto mt-1 max-w-md text-xs text-slate-500 dark:text-slate-400">
-          Définissez vos règles intercompte (virements entre vos propres comptes, épargne, compte
-          commun…) pour les suivre ici séparément de vos dépenses et rentrées.
+          Set up your inter-account rules (transfers between your own accounts, savings, joint
+          account…) to track them here separately from your expenses and income.
         </p>
         <a
           routerLink="/settings"
           [queryParams]="{ tab: 'transfers' }"
           class="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-500"
         >
-          Configurer les règles intercompte →
+          Configure inter-account rules →
         </a>
       </div>
     } @else {
-      <!-- Graphiques principaux : Donut + Évolution mensuelle -->
+      <!-- Main charts: Donut + Monthly trend -->
       @let donut = activeDonutConfig();
       @let monthly = activeMonthlyChartConfig();
       <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
@@ -159,7 +159,7 @@
         />
       </div>
 
-      <!-- Section basse : Top 10 (Dépenses / Rentrées) ou Liste des opérations (Intercomptes) -->
+      <!-- Bottom section: Top 10 (Expenses / Income) or Transaction list (Inter-account) -->
       @if (activeTab() === 'interaccount') {
         <app-dashboard-interaccount-list
           [transactions]="filteredInterAccountTransactions()"
@@ -188,7 +188,7 @@
     }
   }
 
-  <!-- Modale de détail complet d'une transaction (onglet Intercomptes) -->
+  <!-- Full transaction detail modal (Inter-account tab) -->
   <app-transaction-detail-modal
     [transaction]="detailTransaction()"
     (closed)="closeTransactionDetail()"

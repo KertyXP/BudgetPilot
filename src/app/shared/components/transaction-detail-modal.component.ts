@@ -31,7 +31,7 @@ import {
           class="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
           (click)="$event.stopPropagation()"
         >
-          <!-- En-tête -->
+          <!-- Header -->
           <div
             class="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4 dark:border-slate-800"
           >
@@ -64,27 +64,27 @@ import {
                   <span
                     class="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700 ring-1 ring-teal-200/80 dark:bg-teal-950/70 dark:text-teal-300 dark:ring-teal-800/80"
                   >
-                    Groupe : {{ ibanGroup.name }} ({{ ibanGroup.ibans.length }} IBAN)
+                    Group: {{ ibanGroup.name }} ({{ ibanGroup.ibans.length }} IBAN)
                   </span>
                 }
                 @if (tx.manualOverride) {
                   <span
                     class="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
                   >
-                    Forcé manuellement
+                    Manually overridden
                   </span>
                 }
                 @if (tx.ignoredTransfer) {
                   <span
                     class="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-950/70 dark:text-sky-300"
                   >
-                    Intercompte
+                    Inter-account
                   </span>
                 }
               </div>
 
               <h2 class="mt-1 truncate text-lg font-bold text-slate-900 dark:text-white">
-                {{ tx.merchantName || tx.counterpartyName || 'Opération sans nom' }}
+                {{ tx.merchantName || tx.counterpartyName || 'Unnamed transaction' }}
               </h2>
             </div>
 
@@ -102,7 +102,7 @@ import {
               <button
                 type="button"
                 (click)="closed.emit()"
-                aria-label="Fermer"
+                aria-label="Close"
                 class="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
               >
                 <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -112,16 +112,16 @@ import {
             </div>
           </div>
 
-          <!-- Corps scrollable avec toutes les informations -->
+          <!-- Scrollable body with all details -->
           <div class="flex-1 space-y-5 overflow-y-auto px-6 py-5 text-xs">
-            <!-- Catégorie & Source de catégorisation -->
+            <!-- Category & Categorization source -->
             <div
               class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40"
             >
               <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Catégorie
+                    Category
                   </p>
                   <p class="mt-0.5 text-xs font-medium text-slate-600 dark:text-slate-300">
                     {{ categorizationSource(tx) }}
@@ -133,12 +133,12 @@ import {
                     [ngModel]="tx.categoryId || UNCATEGORIZED_ID"
                     (ngModelChange)="onCategoryChange(tx, $event)"
                     [disabled]="state.isSaving()"
-                    aria-label="Catégorie de la transaction"
+                    aria-label="Transaction category"
                     class="max-w-[240px] rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                     [style.border-left-width.px]="4"
                     [style.border-left-color]="categoryColor(tx.categoryId)"
                   >
-                    <option [value]="UNCATEGORIZED_ID">Sans catégorie (auto)</option>
+                    <option [value]="UNCATEGORIZED_ID">Uncategorized (auto)</option>
                     @for (opt of state.flatCategoryOptions(); track opt.category.id) {
                       <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
                     }
@@ -149,7 +149,7 @@ import {
                       type="button"
                       (click)="onCategoryChange(tx, UNCATEGORIZED_ID)"
                       [disabled]="state.isSaving()"
-                      title="Réappliquer les règles automatiques"
+                      title="Re-apply automatic rules"
                       class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
                     >
                       Auto
@@ -159,11 +159,11 @@ import {
               </div>
             </div>
 
-            <!-- Contrepartie & Comptes -->
+            <!-- Counterparty & Accounts -->
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div class="rounded-2xl border border-slate-200/80 p-3 dark:border-slate-800">
                 <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  Commerçant résolu
+                  Resolved Merchant
                 </p>
                 <p class="mt-1 font-semibold text-slate-900 dark:text-white">
                   {{ tx.merchantName || '—' }}
@@ -172,7 +172,7 @@ import {
 
               <div class="rounded-2xl border border-slate-200/80 p-3 dark:border-slate-800">
                 <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  Contrepartie (extrait bancaire)
+                  Counterparty (bank statement)
                 </p>
                 <p class="mt-1 break-words font-medium text-slate-900 dark:text-white">
                   {{ tx.counterpartyName || '—' }}
@@ -182,15 +182,15 @@ import {
               <div class="rounded-2xl border border-slate-200/80 p-3 dark:border-slate-800">
                 <div class="flex items-center justify-between gap-2">
                   <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    IBAN contrepartie
+                    Counterparty IBAN
                   </p>
                   @if (tx.counterpartyIban) {
                     <button
                       type="button"
-                      (click)="copyText(normalizeIban(tx.counterpartyIban), 'IBAN contrepartie')"
+                      (click)="copyText(normalizeIban(tx.counterpartyIban), 'Counterparty IBAN')"
                       class="text-[10px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                     >
-                      Copier
+                      Copy
                     </button>
                   }
                 </div>
@@ -202,15 +202,15 @@ import {
               <div class="rounded-2xl border border-slate-200/80 p-3 dark:border-slate-800">
                 <div class="flex items-center justify-between gap-2">
                   <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    Compte propre
+                    Own Account
                   </p>
                   @if (tx.accountIban) {
                     <button
                       type="button"
-                      (click)="copyText(normalizeIban(tx.accountIban), 'IBAN compte')"
+                      (click)="copyText(normalizeIban(tx.accountIban), 'Account IBAN')"
                       class="text-[10px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                     >
-                      Copier
+                      Copy
                     </button>
                   }
                 </div>
@@ -220,7 +220,7 @@ import {
               </div>
             </div>
 
-            <!-- Communication & Libellé complet -->
+            <!-- Communication & Full Details -->
             <div class="space-y-3">
               @if (tx.communication || preview.communication) {
                 <div class="rounded-2xl border border-slate-200/80 p-3 dark:border-slate-800">
@@ -236,15 +236,15 @@ import {
               <div class="rounded-2xl border border-slate-200/80 p-3 dark:border-slate-800">
                 <div class="flex items-center justify-between gap-2">
                   <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    Détails complets de l’opération
+                    Full Transaction Details
                   </p>
                   @if (tx.details) {
                     <button
                       type="button"
-                      (click)="copyText(tx.details, 'Libellé')"
+                      (click)="copyText(tx.details, 'Details')"
                       class="text-[10px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                     >
-                      Copier
+                      Copy
                     </button>
                   }
                 </div>
@@ -256,36 +256,36 @@ import {
               </div>
             </div>
 
-            <!-- Métadonnées techniques -->
+            <!-- Technical Metadata -->
             <div class="rounded-2xl border border-slate-200/80 p-3.5 dark:border-slate-800">
               <p class="mb-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Métadonnées techniques
+                Technical Metadata
               </p>
               <dl class="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
                 <div>
-                  <dt class="text-[10px] text-slate-400">Date d’exécution</dt>
+                  <dt class="text-[10px] text-slate-400">Execution Date</dt>
                   <dd class="font-mono text-slate-700 dark:text-slate-200">
                     {{ tx.date }} ({{ formatDate(tx.date) }})
                   </dd>
                 </div>
                 <div>
-                  <dt class="text-[10px] text-slate-400">Devise</dt>
+                  <dt class="text-[10px] text-slate-400">Currency</dt>
                   <dd class="font-mono text-slate-700 dark:text-slate-200">{{ tx.currency }}</dd>
                 </div>
                 <div>
-                  <dt class="text-[10px] text-slate-400">Numéro de séquence</dt>
+                  <dt class="text-[10px] text-slate-400">Sequence Number</dt>
                   <dd class="font-mono text-slate-700 dark:text-slate-200">
                     {{ tx.sequenceNumber || '—' }}
                   </dd>
                 </div>
                 <div>
-                  <dt class="text-[10px] text-slate-400">Fichier source (Drive ID)</dt>
+                  <dt class="text-[10px] text-slate-400">Source File (Drive ID)</dt>
                   <dd class="break-all font-mono text-[11px] text-slate-600 dark:text-slate-300">
                     {{ tx.sourceFileId || '—' }}
                   </dd>
                 </div>
                 <div class="sm:col-span-2">
-                  <dt class="text-[10px] text-slate-400">Identifiant interne</dt>
+                  <dt class="text-[10px] text-slate-400">Internal ID</dt>
                   <dd class="break-all font-mono text-[11px] text-slate-600 dark:text-slate-300">
                     {{ tx.id }}
                   </dd>
@@ -294,7 +294,7 @@ import {
             </div>
           </div>
 
-          <!-- Pied de modale -->
+          <!-- Modal footer -->
           <div
             class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-6 py-3.5 dark:border-slate-800 dark:bg-slate-800/50"
           >
@@ -305,7 +305,7 @@ import {
                   (click)="createRuleRequested.emit(tx)"
                   class="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/70 dark:text-indigo-300"
                 >
-                  + Créer une règle
+                  + Create Rule
                 </button>
               }
               @if (showGroupAction() && tx.counterpartyIban) {
@@ -314,7 +314,7 @@ import {
                   (click)="groupIbanRequested.emit(tx)"
                   class="rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-700 transition hover:bg-teal-100 dark:border-teal-900 dark:bg-teal-950/70 dark:text-teal-300"
                 >
-                  Grouper IBAN
+                  Group IBAN
                 </button>
               }
             </div>
@@ -324,7 +324,7 @@ import {
               (click)="closed.emit()"
               class="rounded-xl bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-700 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
             >
-              Fermer
+              Close
             </button>
           </div>
         </div>
@@ -348,7 +348,7 @@ export class TransactionDetailModalComponent {
   readonly UNCATEGORIZED_ID = UNCATEGORIZED_ID;
   readonly normalizeIban = normalizeIban;
 
-  /** Retourne toujours la version la plus fraîche de la transaction dans le state (ex. après changement de catégorie) */
+  /** Always returns the freshest version of the transaction from state (e.g., after a category change) */
   readonly liveTransaction = computed<Transaction | null>(() => {
     const inputTx = this.transaction();
     if (!inputTx) return null;
@@ -382,7 +382,7 @@ export class TransactionDetailModalComponent {
 
   categorizationSource(tx: Transaction): string {
     if (tx.manualOverride) {
-      return 'Catégorie forcée manuellement sur cette opération';
+      return 'Category manually overridden on this transaction';
     }
 
     const rules = this.state.rules();
@@ -390,7 +390,7 @@ export class TransactionDetailModalComponent {
     if (normIban) {
       for (const [k, v] of Object.entries(rules.ibanRules)) {
         if (normalizeIban(k) === normIban && this.state.categoryMap().has(v.categoryId)) {
-          return `Règle IBAN (${this.formatIban(normIban)})`;
+          return `IBAN rule (${this.formatIban(normIban)})`;
         }
       }
 
@@ -401,7 +401,7 @@ export class TransactionDetailModalComponent {
           if (!normSibling || normSibling === normIban) continue;
           for (const [k, v] of Object.entries(rules.ibanRules)) {
             if (normalizeIban(k) === normSibling && this.state.categoryMap().has(v.categoryId)) {
-              return `Héritée via le groupe d’IBAN « ${grp.name} »`;
+              return `Inherited via IBAN group "${grp.name}"`;
             }
           }
         }
@@ -414,11 +414,11 @@ export class TransactionDetailModalComponent {
         this.state.categoryMap().has(kw.categoryId) &&
         this.engine.matchesKeywordRule(tx, kw)
       ) {
-        return `Règle ${kw.isRegex ? 'Regex' : 'mot-clé'} « ${kw.pattern} »`;
+        return `${kw.isRegex ? 'Regex' : 'Keyword'} rule "${kw.pattern}"`;
       }
     }
 
-    return 'Non catégorisée';
+    return 'Uncategorized';
   }
 
   async onCategoryChange(tx: Transaction, categoryId: string): Promise<void> {
@@ -433,9 +433,9 @@ export class TransactionDetailModalComponent {
     if (!value) return;
     try {
       await navigator.clipboard.writeText(value);
-      this.toast.info('Copié', `${label} copié dans le presse-papiers.`);
+      this.toast.info('Copied', `${label} copied to clipboard.`);
     } catch {
-      this.toast.error('Copie impossible', 'Votre navigateur a bloqué l’accès au presse-papiers.');
+      this.toast.error('Copy Failed', 'Your browser blocked clipboard access.');
     }
   }
 }

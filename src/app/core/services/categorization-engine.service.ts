@@ -12,11 +12,11 @@ export interface ParetoGroup {
   key: string;
   groupType: 'iban' | 'iban_group' | 'keyword';
   iban?: string;
-  /** Liste des IBAN regroupés (présent pour `groupType === 'iban_group'`) */
+  /** List of grouped IBANs (present when `groupType === 'iban_group'`) */
   ibans?: string[];
-  /** Identifiant du groupe d'IBAN si `groupType === 'iban_group'` */
+  /** IBAN group identifier when `groupType === 'iban_group'` */
   ibanGroupId?: string;
-  /** IBAN propre détecté sur les transactions du groupe (utile pour ignorer un transfert) */
+  /** Own IBAN detected on group transactions (useful for ignoring a transfer) */
   sampleAccountIban?: string;
   displayLabel: string;
   suggestedPattern: string;
@@ -65,8 +65,8 @@ export function normalizeIban(iban: string | undefined | null): string {
 }
 
 /**
- * Normalise un texte pour la recherche par mot-clé :
- * supprime les accents/diacritiques, passe en minuscules et compresse les espaces.
+ * Normalizes text for keyword search:
+ * strips accents/diacritics, converts to lowercase, and collapses spaces.
  */
 export function normalizeSearchText(text: string | undefined | null): string {
   if (!text) return '';
@@ -112,12 +112,12 @@ export function toCleanMerchantName(raw: string): string {
 @Injectable({ providedIn: 'root' })
 export class CategorizationEngineService {
   /**
-   * Vérifie si une transaction correspond à une règle d'exclusion de transfert (source / destination).
+   * Checks whether a transaction matches an ignored-transfer rule (source / destination).
    *
-   * Important : lorsqu'un seul des deux champs (`source` ou `destination`) est renseigné,
-   * la règle ne s'applique qu'à la CONTREPARTIE (`counterpartyIban` / `counterpartyName`),
-   * jamais uniquement au compte propre (`accountIban`) — sinon ignorer les transferts vers un
-   * second compte masquerait 100 % des opérations de ce second compte (salaire, paiements carte, etc.).
+   * Important: when only one of the two fields (`source` or `destination`) is provided,
+   * the rule only matches the COUNTERPARTY (`counterpartyIban` / `counterpartyName`),
+   * never solely the own account (`accountIban`) — otherwise ignoring transfers to a
+   * second account would hide 100% of that second account's transactions (salary, card payments, etc.).
    */
   matchesIgnoredTransferRule(tx: Transaction, rule: IgnoredTransferRule): boolean {
     if (rule.enabled === false) {
@@ -140,7 +140,7 @@ export class CategorizationEngineService {
 
     const ep = getTransactionTransferEndpoints(tx);
 
-    // Cas 1 : les deux extrémités sont renseignées -> correspondance exacte Source -> Destination
+    // Case 1: both endpoints provided -> exact Source -> Destination match
     if (srcPattern && dstPattern) {
       const forward =
         this.matchesEndpoint(srcPattern, ep.sourceIban, ep.sourceName) &&
@@ -160,13 +160,13 @@ export class CategorizationEngineService {
       return false;
     }
 
-    // Cas 2 : une seule extrémité est renseignée -> ne matcher que la contrepartie
+    // Case 2: only one endpoint provided -> match counterparty only
     const cpIban = normalizeIban(tx.counterpartyIban) || undefined;
     const cpName = tx.counterpartyName?.trim() || undefined;
     const isOutgoing = tx.amount < 0;
 
     if (dstPattern) {
-      // Destination renseignée : contrepartie en sortie (amount < 0), ou en entrée si bidirectionnel
+      // Destination provided: outgoing counterparty (amount < 0), or incoming if bidirectional
       if (isOutgoing && this.matchesEndpoint(dstPattern, cpIban, cpName)) {
         return true;
       }
@@ -176,7 +176,7 @@ export class CategorizationEngineService {
       return false;
     }
 
-    // Source renseignée : contrepartie en entrée (amount >= 0), ou en sortie si bidirectionnel
+    // Source provided: incoming counterparty (amount >= 0), or outgoing if bidirectional
     if (!isOutgoing && this.matchesEndpoint(srcPattern, cpIban, cpName)) {
       return true;
     }
@@ -188,14 +188,14 @@ export class CategorizationEngineService {
   }
 
   /**
-   * Vrai si la transaction correspond à au moins une règle intercompte active.
+   * True if the transaction matches at least one active inter-account rule.
    */
   isIgnoredTransfer(tx: Transaction, rules: RulesConfig): boolean {
     return this.findMatchingInterAccountRule(tx, rules) !== null;
   }
 
   /**
-   * Retourne la première règle intercompte active correspondant à la transaction, ou `null`.
+   * Returns the first active inter-account rule matching the transaction, or `null`.
    */
   findMatchingInterAccountRule(tx: Transaction, rules: RulesConfig): IgnoredTransferRule | null {
     const interAccountRules = rules.ignoredTransferRules ?? [];
@@ -204,9 +204,9 @@ export class CategorizationEngineService {
   }
 
   /**
-   * Vérifie si une transaction correspond à une règle mot-clé ou regex.
-   * Pour les mots-clés simples : insensible à la casse, aux accents et aux espaces multiples,
-   * et tolère les codes postaux / numéros de magasin (3+ chiffres) insérés dans le libellé.
+   * Checks whether a transaction matches a keyword or regex rule.
+   * For plain keywords: case-, accent-, and multi-space-insensitive,
+   * and tolerates postal codes / store numbers (3+ digits) inserted in the label.
    */
   matchesKeywordRule(
     tx: Transaction,
@@ -234,21 +234,21 @@ export class CategorizationEngineService {
       return true;
     }
 
-    // Tolère les codes postaux / numéros de magasin (ex: "INTERMARCHE NANINNE 5100 NAMUR" vs "INTERMARCHE NANINNE NAMUR")
+    // Tolerate postal codes / store numbers (e.g., "INTERMARCHE NANINNE 5100 NAMUR" vs "INTERMARCHE NANINNE NAMUR")
     const normHaystackWithoutNumbers = normalizeSearchText(haystack.replace(/\b\d{3,}\b/g, ' '));
     return normHaystackWithoutNumbers.includes(normPattern);
   }
 
   /**
-   * Applique les règles de transfert ignoré, les groupes d'IBAN et la catégorisation à une transaction unique (fonction pure).
-   * Ordre de priorité pour la catégorie :
-   * 1. manualOverride (forcé manuellement)
-   * 2. ibanRules (correspondance exacte sur IBAN normalisé, puis héritage depuis un autre IBAN du même groupe d'IBAN)
-   * 3. keywordRules (regex ou sous-chaîne insensible à la casse/accents sur counterpartyName + " " + details)
-   * 4. Non catégorisé (UNCATEGORIZED_ID)
+   * Applies ignored-transfer rules, IBAN groups, and categorization to a single transaction (pure function).
+   * Category priority order:
+   * 1. manualOverride (manually forced)
+   * 2. ibanRules (exact match on normalized IBAN, then inherited from another IBAN in the same IBAN group)
+   * 3. keywordRules (regex or case/accent-insensitive substring on counterpartyName + " " + details)
+   * 4. Uncategorized (UNCATEGORIZED_ID)
    *
-   * Si l'IBAN de la contrepartie appartient à un groupe d'IBAN (`ibanGroups`), le nom du groupe
-   * est utilisé comme `merchantName` unifié afin de consolider le suivi des dépenses par commerçant.
+   * If the counterparty IBAN belongs to an IBAN group (`ibanGroups`), the group name
+   * is used as the unified `merchantName` to consolidate spending tracking per merchant.
    */
   categorizeTransaction(tx: Transaction, rules: RulesConfig): Transaction {
     const validCategoryIds = new Set(rules.categories.map((c) => c.id));
@@ -264,7 +264,7 @@ export class CategorizationEngineService {
       };
     }
 
-    // 1. Règles IBAN (directe, puis héritée via le groupe d'IBAN si l'établissement a changé d'IBAN)
+    // 1. IBAN rules (direct, then inherited via IBAN group if the merchant changed IBAN)
     if (normIban) {
       const ibanRule = this.findIbanRule(normIban, rules);
       if (ibanRule && validCategoryIds.has(ibanRule.categoryId)) {
@@ -295,7 +295,7 @@ export class CategorizationEngineService {
       }
     }
 
-    // 2. Règles mots-clés / regex
+    // 2. Keyword / regex rules
     for (const rule of rules.keywordRules) {
       if (!rule.pattern || !validCategoryIds.has(rule.categoryId)) continue;
 
@@ -310,7 +310,7 @@ export class CategorizationEngineService {
       }
     }
 
-    // 3. Non catégorisé
+    // 3. Uncategorized
     return {
       ...tx,
       categoryId: UNCATEGORIZED_ID,
@@ -321,7 +321,7 @@ export class CategorizationEngineService {
   }
 
   /**
-   * Recatégorise tout le jeu de transactions à partir de la configuration de règles.
+   * Recategorizes the entire transaction set from the rules configuration.
    */
   categorizeAll(transactions: Transaction[], rules: RulesConfig): Transaction[] {
     return transactions.map((tx) => this.categorizeTransaction(tx, rules));
@@ -341,9 +341,9 @@ export class CategorizationEngineService {
   }
 
   /**
-   * Construit les groupes Pareto (80/20) des transactions non catégorisées (hors transferts ignorés) :
-   * - Regroupe par groupe d'IBAN personnalisé si défini, sinon par IBAN normalisé, sinon par motif nettoyé.
-   * - Trie par montant total absolu décroissant.
+   * Builds Pareto (80/20) groups of uncategorized transactions (excluding ignored transfers):
+   * - Groups by custom IBAN group if defined, else by normalized IBAN, else by cleaned stem.
+   * - Sorts by descending absolute total amount.
    */
   buildParetoGroups(transactions: Transaction[], rules: RulesConfig): ParetoGroup[] {
     const validIds = new Set(rules.categories.map((c) => c.id));
@@ -355,9 +355,9 @@ export class CategorizationEngineService {
   }
 
   /**
-   * Regroupe un ensemble quelconque de transactions par groupe d'IBAN (si `ibanGroups` est fourni),
-   * sinon par IBAN de contrepartie (si présent) ou par motif nettoyé (pour les paiements carte),
-   * trié par volume absolu décroissant.
+   * Groups any set of transactions by IBAN group (if `ibanGroups` is provided),
+   * otherwise by counterparty IBAN (if present) or by cleaned stem (for card payments),
+   * sorted by descending absolute volume.
    */
   buildTransactionGroups(transactions: Transaction[], ibanGroups?: IbanGroup[]): ParetoGroup[] {
     if (transactions.length === 0) {
@@ -517,8 +517,8 @@ export class CategorizationEngineService {
   }
 
   /**
-   * Génère une proposition dédupliquée de règles (IBAN + mots-clés) à partir d'une sélection
-   * de transactions (ex : plusieurs IBAN de restaurants ou pharmacies cochés ensemble).
+   * Generates a deduplicated set of rule drafts (IBAN + keywords) from a selection
+   * of transactions (e.g., multiple restaurant or pharmacy IBANs checked together).
    */
   buildRuleDraftsFromTransactions(
     transactions: Transaction[],
@@ -596,9 +596,9 @@ export class CategorizationEngineService {
   }
 
   /**
-   * Extrait un motif stable (et garanti d'être une vraie sous-chaîne du libellé)
-   * pour regrouper les paiements par carte / sans IBAN
-   * (ex: "INTERMARCHE NANINNE 5100 NAMUR" -> "INTERMARCHE NANINNE").
+   * Extracts a stable pattern (guaranteed to be a real substring of the label)
+   * to group card / non-IBAN payments
+   * (e.g., "INTERMARCHE NANINNE 5100 NAMUR" -> "INTERMARCHE NANINNE").
    */
   extractGroupStem(tx: Transaction): string {
     const rawName = (tx.counterpartyName ?? '').replace(/\s+/g, ' ').trim();
@@ -611,9 +611,9 @@ export class CategorizationEngineService {
     }
 
     const details = (tx.details ?? '').replace(/\s+/g, ' ').trim();
-    if (!details) return 'Opération sans libellé';
+    if (!details) return 'Unlabeled transaction';
 
-    // Ne retire que les préfixes/suffixes techniques Fortis (jamais au milieu)
+    // Only strip Fortis technical prefixes/suffixes (never in the middle)
     const cleaned = details
       .replace(
         /^(PAIEMENT AVEC LA CARTE DE DEBIT|PAIEMENT PAR CARTE|PAIEMENT SANS CONTACT|BETALING MET DEBETKAART|BETALING MET KAART|PAIEMENT BANCONTACT|PAIEMENT MAESTRO|PAIEMENT VISA DEBIT|RETRAIT D['’]ESPECES|DOMICILIATION EUROPEENNE|VIREMENT EN EUROS|ORDRE PERMANENT|FRAIS)\s*/gi,

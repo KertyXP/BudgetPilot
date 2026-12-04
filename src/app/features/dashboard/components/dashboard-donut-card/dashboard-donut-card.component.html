@@ -25,7 +25,7 @@
               : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
           "
         >
-          Niveau 1
+          Level 1
         </button>
         <button
           type="button"
@@ -37,7 +37,7 @@
               : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
           "
         >
-          Niveau 2
+          Level 2
         </button>
       </div>
     }
@@ -52,7 +52,7 @@
       <canvas #donutCanvas></canvas>
     </div>
 
-    <!-- Légende interactive -->
+    <!-- Interactive legend -->
     <ul class="mt-4 max-h-56 space-y-1.5 overflow-y-auto pr-1 text-xs">
       @for (slice of slices(); track slice.id) {
         <li>
@@ -79,7 +79,7 @@
             <span class="ml-3 shrink-0 font-semibold tabular-nums" [class]="amountTextClass()">
               {{ amountPrefix() }}{{ slice.value | currency: 'EUR' : 'symbol' : '1.0-0' }}
               @if (isMonthlyAverageMode()) {
-                <span class="font-normal text-slate-400">/mois</span>
+                <span class="font-normal text-slate-400">/mo</span>
               }
               <span class="ml-1 font-normal text-slate-400">
                 {{ slice.sharePct | number: '1.0-0' }}%
@@ -90,11 +90,11 @@
       }
     </ul>
 
-    <!-- Détail des sous-catégories lorsqu'une catégorie de niveau 1 est sélectionnée -->
+    <!-- Subcategory details when a level-1 category is selected -->
     @if (subcategories().length > 0 && subcategoryParentLabel()) {
       <div class="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
         <p class="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          Sous-catégories de « {{ subcategoryParentLabel() }} »
+          Subcategories of "{{ subcategoryParentLabel() }}"
         </p>
         <ul class="space-y-1.5 text-xs">
           @for (sub of subcategories(); track sub.id) {
@@ -123,7 +123,7 @@
                   <span class="shrink-0 font-semibold tabular-nums" [class]="subAmountTextClass()">
                     {{ amountPrefix() }}{{ sub.value | currency: 'EUR' : 'symbol' : '1.0-0' }}
                     @if (isMonthlyAverageMode()) {
-                      <span class="font-normal text-slate-400">/mois</span>
+                      <span class="font-normal text-slate-400">/mo</span>
                     }
                     <span class="ml-1 font-normal text-slate-400">
                       {{ sub.sharePct | number: '1.0-0' }}%

@@ -37,7 +37,7 @@ export class GoogleDriveService {
   }
 
   /**
-   * Récupère ou crée automatiquement le dossier racine `Budget_App_Projets/`.
+   * Retrieves or automatically creates the root folder `Budget_App_Projets/`.
    */
   async ensureRootFolder(): Promise<string> {
     if (this.rootFolderIdCache) {
@@ -62,7 +62,7 @@ export class GoogleDriveService {
   }
 
   /**
-   * Liste les dossiers de projets présents dans `Budget_App_Projets/`.
+   * Lists project folders inside `Budget_App_Projets/`.
    */
   async listProjects(): Promise<DriveProject[]> {
     const rootId = await this.ensureRootFolder();
@@ -81,21 +81,21 @@ export class GoogleDriveService {
   }
 
   /**
-   * Crée un nouveau projet complet :
-   * - Dossier `<nom>`
-   * - Sous-dossier `exports_bruts/`
-   * - `regles.json` initialisé avec les catégories par défaut
-   * - `transactions.json` vide
+   * Creates a complete new project:
+   * - Folder `<name>`
+   * - Subfolder `exports_bruts/`
+   * - `regles.json` initialized with default categories
+   * - Empty `transactions.json`
    */
   async createProject(projectName: string): Promise<DriveProject> {
     const cleanName = projectName.trim();
     if (!cleanName) {
-      throw new Error('Le nom du projet ne peut pas être vide.');
+      throw new Error('Project name cannot be empty.');
     }
 
     const rootId = await this.ensureRootFolder();
 
-    // Vérifie si un projet du même nom existe déjà
+    // Check if a project with the same name already exists
     const duplicateQ = [
       `'${rootId}' in parents`,
       `name = '${this.escapeQuery(cleanName)}'`,
@@ -104,7 +104,7 @@ export class GoogleDriveService {
     ].join(' and ');
     const duplicates = await this.listFiles(duplicateQ);
     if (duplicates.length > 0) {
-      throw new Error(`Un projet nommé « ${cleanName} » existe déjà dans votre Google Drive.`);
+      throw new Error(`A project named "${cleanName}" already exists in your Google Drive.`);
     }
 
     const folder = await this.createFolder(cleanName, rootId);
@@ -130,8 +130,8 @@ export class GoogleDriveService {
   }
 
   /**
-   * Ouvre un projet existant, garantit la présence de `regles.json`, `transactions.json`
-   * et `exports_bruts/`, puis charge leurs contenus et leurs `modifiedTime`.
+   * Opens an existing project, ensures `regles.json`, `transactions.json`,
+   * and `exports_bruts/` exist, then loads their contents and `modifiedTime`.
    */
   async openProject(project: DriveProject): Promise<{
     files: ProjectFiles;
@@ -210,9 +210,9 @@ export class GoogleDriveService {
   }
 
   /**
-   * Sauvegarde un fichier JSON sur Google Drive avec vérification optimiste du `modifiedTime`.
-   * Si le fichier distant a changé depuis sa lecture et que `forceOverwrite` est faux,
-   * lève une `DriveConflictError`.
+   * Saves a JSON file to Google Drive with optimistic `modifiedTime` checking.
+   * If the remote file changed since it was loaded and `forceOverwrite` is false,
+   * throws a `DriveConflictError`.
    */
   async saveJsonFile<T>(
     fileId: string,
@@ -243,7 +243,7 @@ export class GoogleDriveService {
   }
 
   /**
-   * Archive un fichier CSV brut dans le sous-dossier `exports_bruts/` du projet.
+   * Archives a raw CSV file into the project's `exports_bruts/` subfolder.
    */
   async uploadRawCsv(
     rawExportsFolderId: string,
@@ -271,7 +271,7 @@ export class GoogleDriveService {
   }
 
   /**
-   * Télécharge le contenu texte brut d'un fichier (ex. archive CSV dans `exports_bruts/`).
+   * Downloads the raw text content of a file (e.g., CSV archive in `exports_bruts/`).
    */
   async downloadFileText(fileId: string): Promise<string> {
     return firstValueFrom(

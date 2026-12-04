@@ -33,7 +33,7 @@ export class ThemeService {
       try {
         localStorage.setItem(THEME_STORAGE_KEY, mode);
       } catch {
-        // Ignoré en navigation privée stricte
+        // Ignored in strict private browsing mode
       }
       applyTheme();
     });

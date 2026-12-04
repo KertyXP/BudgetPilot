@@ -21,12 +21,12 @@
             type="checkbox"
             [checked]="isSelected"
             (click)="onCheckboxClick(tx.id, idx, $event)"
-            [attr.aria-label]="'Sélectionner ' + (tx.merchantName || tx.counterpartyName)"
+            [attr.aria-label]="'Select ' + (tx.merchantName || tx.counterpartyName)"
             class="h-4 w-4 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
           />
         </div>
 
-        <!-- Contenu de la ligne -->
+        <!-- Row content -->
         <div
           class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
         >
@@ -36,13 +36,13 @@
                 {{ formatDate(tx.date) }}
               </span>
               <span class="truncate text-sm font-semibold text-slate-900 dark:text-white">
-                {{ tx.merchantName || tx.counterpartyName || 'Opération sans nom' }}
+                {{ tx.merchantName || tx.counterpartyName || 'Unnamed transaction' }}
               </span>
               @if (tx.counterpartyIban) {
                 <button
                   type="button"
                   (click)="searchByIban.emit(tx.counterpartyIban)"
-                  title="Filtrer les opérations de cet IBAN"
+                  title="Filter transactions for this IBAN"
                   class="rounded bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-sky-700 transition hover:bg-sky-100 dark:bg-sky-950/70 dark:text-sky-300 dark:hover:bg-sky-900/70"
                 >
                   {{ formatIban(tx.counterpartyIban) }}
@@ -52,7 +52,7 @@
                     type="button"
                     (click)="searchByIbanGroup.emit(ibanGroup)"
                     [title]="
-                      'Groupe IBAN (' + ibanGroup.ibans.length + ' IBAN) — cliquer pour filtrer'
+                      'IBAN group (' + ibanGroup.ibans.length + ' IBANs) — click to filter'
                     "
                     class="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700 ring-1 ring-teal-200/80 transition hover:bg-teal-100 dark:bg-teal-950/70 dark:text-teal-300 dark:ring-teal-800/80 dark:hover:bg-teal-900/70"
                   >
@@ -80,19 +80,19 @@
                 <span
                   class="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-950/70 dark:text-sky-300"
                 >
-                  Intercompte
+                  Inter-account
                 </span>
               }
               @if (tx.manualOverride) {
                 <span
                   class="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
                 >
-                  Manuel
+                  Manual
                 </span>
               }
             </div>
 
-            <!-- Aperçu nettoyé : communication, canal, reste -->
+            <!-- Cleaned preview: communication, channel, remainder -->
             <div
               class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400"
               [title]="tx.details"
@@ -118,19 +118,19 @@
             </div>
           </div>
 
-          <!-- Catégorie inline + Action règle rapide + Montant -->
+          <!-- Inline category + quick rule action + amount -->
           <div class="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
             <div class="flex items-center gap-1.5">
               <select
                 [ngModel]="tx.categoryId || UNCATEGORIZED_ID"
                 (ngModelChange)="categoryOverride.emit({ txId: tx.id, categoryId: $event })"
                 [disabled]="isSaving()"
-                aria-label="Catégorie de la transaction"
+                aria-label="Transaction category"
                 class="max-w-[190px] rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 [style.border-left-width.px]="4"
                 [style.border-left-color]="categoryColor(tx.categoryId)"
               >
-                <option [value]="UNCATEGORIZED_ID">Sans catégorie</option>
+                <option [value]="UNCATEGORIZED_ID">Uncategorized</option>
                 @for (opt of categoryOptions(); track opt.category.id) {
                   <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
                 }
@@ -139,9 +139,9 @@
               <button
                 type="button"
                 (click)="openDetail.emit(tx)"
-                title="Voir tous les détails de la transaction"
+                title="View full transaction details"
                 [attr.aria-label]="
-                  'Voir les détails de ' + (tx.merchantName || tx.counterpartyName)
+                  'View details for ' + (tx.merchantName || tx.counterpartyName)
                 "
                 class="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
               >
@@ -163,16 +163,16 @@
                     d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
                   />
                 </svg>
-                <span class="hidden sm:inline">Détails</span>
+                <span class="hidden sm:inline">Details</span>
               </button>
 
               <button
                 type="button"
                 (click)="createRule.emit(tx)"
-                title="Créer une règle à partir de cette opération"
+                title="Create a rule from this transaction"
                 class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-indigo-600 transition hover:border-indigo-300 hover:bg-indigo-50 dark:border-slate-700 dark:text-indigo-400 dark:hover:bg-indigo-950/60"
               >
-                + Règle
+                + Rule
               </button>
             </div>
 
@@ -201,14 +201,14 @@
         (click)="showMore.emit()"
         class="rounded-xl bg-white px-4 py-2 text-xs font-semibold text-indigo-600 shadow-xs ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-indigo-400 dark:ring-slate-700"
       >
-        Afficher plus ({{ totalCount() - pageSize() }} restantes)
+        Show more ({{ totalCount() - pageSize() }} remaining)
       </button>
       <button
         type="button"
         (click)="showAll.emit()"
         class="text-xs font-medium text-slate-500 hover:text-indigo-600 hover:underline dark:text-slate-400"
       >
-        Tout afficher
+        Show all
       </button>
     </div>
   }

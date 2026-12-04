@@ -67,7 +67,7 @@ import { ToastService } from '../../core/services/toast.service';
             type="button"
             (click)="toastService.dismiss(toast.id)"
             class="shrink-0 rounded-md p-1 text-slate-400 hover:bg-slate-200/60 hover:text-slate-600 dark:hover:bg-slate-700/60 dark:hover:text-slate-200"
-            aria-label="Fermer"
+            aria-label="Close"
           >
             <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
               <path

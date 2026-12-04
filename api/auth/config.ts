@@ -14,7 +14,7 @@ export default function handler(req: VercelRequest, res: VercelResponse): void {
     res.status(500).json({
       error: 'GOOGLE_CLIENT_ID_MISSING',
       message:
-        'La variable d’environnement GOOGLE_CLIENT_ID n’est pas configurée sur le serveur Vercel.',
+        'The GOOGLE_CLIENT_ID environment variable is not configured on the Vercel server.',
     });
     return;
   }

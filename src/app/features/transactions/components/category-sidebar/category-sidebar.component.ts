@@ -55,7 +55,7 @@ export class CategorySidebarComponent {
   readonly shortcuts = computed<CategoryShortcutItem[]>(() => [
     {
       id: UNCATEGORIZED_ID,
-      label: 'Sans catégorie',
+      label: 'Uncategorized',
       count: this.uncategorizedCount(),
       activeButtonClass: 'bg-amber-500 text-white shadow-xs',
       inactiveButtonClass:
@@ -67,7 +67,7 @@ export class CategorySidebarComponent {
     },
     {
       id: 'all',
-      label: 'Toutes les catégories',
+      label: 'All categories',
       count: this.allCount(),
       activeButtonClass: 'bg-indigo-600 text-white shadow-xs',
       inactiveButtonClass:
@@ -79,7 +79,7 @@ export class CategorySidebarComponent {
     },
     {
       id: INTERACCOUNT_CATEGORY_ID,
-      label: 'Intercomptes',
+      label: 'Inter-account',
       count: this.interAccountCount(),
       activeButtonClass: 'bg-sky-600 text-white shadow-xs',
       inactiveButtonClass:

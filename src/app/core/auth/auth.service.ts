@@ -50,8 +50,8 @@ const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   /**
-   * Utilise HttpBackend directement pour éviter toute boucle infinie avec authInterceptor
-   * lors des appels /api/auth/*.
+   * Uses HttpBackend directly to avoid any infinite loop with authInterceptor
+   * during /api/auth/* calls.
    */
   private readonly rawHttp = new HttpClient(inject(HttpBackend));
 
@@ -72,7 +72,7 @@ export class AuthService {
   private refreshInFlight$: Observable<string> | null = null;
 
   /**
-   * Tente de restaurer silencieusement une session via le cookie HttpOnly refresh_token.
+   * Attempts to silently restore a session via the HttpOnly refresh_token cookie.
    */
   async initializeSession(): Promise<boolean> {
     this._isInitializing.set(true);
@@ -89,8 +89,8 @@ export class AuthService {
   }
 
   /**
-   * Lance le flux OAuth 2.0 Authorization Code via Google Identity Services (popup)
-   * puis échange le code côté serveur via POST /api/auth/login.
+   * Starts the OAuth 2.0 Authorization Code flow via Google Identity Services (popup)
+   * then exchanges the code server-side via POST /api/auth/login.
    */
   async loginWithGoogle(): Promise<boolean> {
     this._isLoggingIn.set(true);
@@ -121,9 +121,9 @@ export class AuthService {
   }
 
   /**
-   * Demande un nouveau access_token à POST /api/auth/refresh.
-   * Mutualise les appels concurrents : si plusieurs requêtes Google Drive échouent
-   * simultanément en 401, un seul appel réseau est déclenché et toutes reçoivent le nouveau token.
+   * Requests a new access_token from POST /api/auth/refresh.
+   * Deduplicates concurrent calls: if multiple Google Drive requests fail with 401
+   * simultaneously, only one network call is triggered and all receive the new token.
    */
   refreshToken(): Observable<string> {
     if (this.refreshInFlight$) {
@@ -154,7 +154,7 @@ export class AuthService {
         this.rawHttp.post<{ success: boolean }>('/api/auth/logout', {}, { withCredentials: true }),
       );
     } catch {
-      // On nettoie tout de même la session locale
+      // Still clear local session
     } finally {
       this.clearLocalSession();
     }
@@ -182,7 +182,7 @@ export class AuthService {
     }
     const res = await firstValueFrom(this.rawHttp.get<AuthConfigResponse>('/api/auth/config'));
     if (!res.clientId) {
-      throw new Error('GOOGLE_CLIENT_ID manquant dans la configuration du serveur.');
+      throw new Error('GOOGLE_CLIENT_ID is missing from the server configuration.');
     }
     this.cachedClientId = res.clientId;
     return res.clientId;
@@ -202,7 +202,7 @@ export class AuthService {
           window.clearInterval(timer);
           reject(
             new Error(
-              'Le script Google Identity Services n’a pas pu se charger. Vérifiez votre connexion ou un éventuel bloqueur de contenu.',
+              'Failed to load the Google Identity Services script. Check your connection or any content blocker.',
             ),
           );
         }
@@ -214,7 +214,7 @@ export class AuthService {
     return new Promise((resolve, reject) => {
       const oauth2 = window.google?.accounts?.oauth2;
       if (!oauth2) {
-        reject(new Error('Google Identity Services indisponible.'));
+        reject(new Error('Google Identity Services unavailable.'));
         return;
       }
 
@@ -227,23 +227,23 @@ export class AuthService {
           if (response.error) {
             reject(
               new Error(
-                response.error_description || `Autorisation Google refusée (${response.error}).`,
+                response.error_description || `Google authorization denied (${response.error}).`,
               ),
             );
             return;
           }
           if (!response.code) {
-            reject(new Error('Aucun code d’autorisation reçu de Google.'));
+            reject(new Error('No authorization code received from Google.'));
             return;
           }
           resolve(response.code);
         },
         error_callback: (error) => {
           if (error.type === 'popup_closed') {
-            reject(new Error('Fenêtre de connexion Google fermée avant validation.'));
+            reject(new Error('Google sign-in window was closed before completing authentication.'));
           } else {
             reject(
-              new Error(error.message || 'Impossible d’ouvrir la fenêtre de connexion Google.'),
+              new Error(error.message || 'Unable to open the Google sign-in window.'),
             );
           }
         },
@@ -266,19 +266,19 @@ export class AuthService {
             ? body.text
             : '';
       if (err.status === 0) {
-        return 'Serveur /api inaccessible. En local, lancez l’application via « vercel dev ».';
+        return 'Cannot reach /api server. Locally, run the app using "vercel dev".';
       }
       if (err.status === 404 || rawText.trimStart().toLowerCase().startsWith('<!doctype')) {
-        return 'Les fonctions serveur /api/auth ne répondent pas (réponse HTML ou 404). En local, lancez « vercel dev » (et non « npm run start » / « ng serve ») afin d’exécuter le backend OAuth.';
+        return 'Server functions /api/auth are not responding (HTML or 404 response). Locally, run "vercel dev" (not "npm run start" / "ng serve") to run the OAuth backend.';
       }
-      return `Erreur serveur (${err.status}) lors de l’authentification.`;
+      return `Server error (${err.status}) during authentication.`;
     }
     if (err instanceof Error) {
       if (err.message.includes('<!doctype')) {
-        return 'Les fonctions serveur /api/auth ne sont pas actives. En local, utilisez « vercel dev » au lieu de « npm run start ».';
+        return 'Server functions /api/auth are not active. Locally, use "vercel dev" instead of "npm run start".';
       }
       return err.message;
     }
-    return 'Erreur inattendue lors de la connexion Google.';
+    return 'Unexpected error during Google sign-in.';
   }
 }

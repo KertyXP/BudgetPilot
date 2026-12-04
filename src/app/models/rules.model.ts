@@ -2,7 +2,7 @@ export interface Category {
   id: string;
   name: string;
   color: string;
-  /** ID de la catégorie de niveau 1 parente (absent = catégorie de niveau 1) */
+  /** Parent level-1 category ID (absent = level-1 category) */
   parentId?: string;
   icon?: string;
   isInternalTransfer?: boolean;
@@ -23,23 +23,23 @@ export interface KeywordRule {
 
 export interface IgnoredTransferRule {
   id: string;
-  /** Libellé descriptif optionnel (ex: "Virement vers compte épargne") */
+  /** Optional descriptive label (e.g., "Transfer to savings account") */
   label?: string;
-  /** IBAN ou nom du compte source (vide = n'importe quelle source) */
+  /** Source account IBAN or name (empty = any source) */
   source?: string;
-  /** IBAN ou nom du compte destination (vide = n'importe quelle destination) */
+  /** Destination account IBAN or name (empty = any destination) */
   destination?: string;
-  /** Si vrai, détecte aussi les transferts intercompte dans le sens inverse (destination → source) */
+  /** If true, also detects inter-account transfers in the reverse direction (destination → source) */
   bidirectional?: boolean;
-  /** Mot-clé ou regex optionnel permettant d'identifier des opérations intercompte sans IBAN */
+  /** Optional keyword or regex to identify inter-account transactions without IBAN */
   keyword?: string;
-  /** Indique si `keyword` doit être interprété comme une expression régulière */
+  /** Indicates whether `keyword` should be interpreted as a regular expression */
   isRegex?: boolean;
-  /** Permet d'activer ou désactiver temporairement la règle (défaut : true) */
+  /** Allows temporarily enabling or disabling the rule (default: true) */
   enabled?: boolean;
 }
 
-/** Alias sémantique pour une règle de transaction intercompte (compatibilité JSON conservée sur `ignoredTransferRules`) */
+/** Semantic alias for an inter-account transaction rule (JSON compatibility preserved on `ignoredTransferRules`) */
 export type InterAccountRule = IgnoredTransferRule;
 
 export interface FileTag {
@@ -50,9 +50,9 @@ export interface FileTag {
 
 export interface IbanGroup {
   id: string;
-  /** Nom consolidé du commerçant / groupe (ex: "Pizzeria Mario") */
+  /** Consolidated merchant / group name (e.g., "Pizzeria Mario") */
   name: string;
-  /** Liste des IBAN normalisés (majuscules, sans espaces) appartenant à ce groupe */
+  /** List of normalized IBANs (uppercase, no spaces) belonging to this group */
   ibans: string[];
 }
 
@@ -61,87 +61,87 @@ export interface RulesConfig {
   ibanRules: Record<string, IbanRuleTarget>;
   keywordRules: KeywordRule[];
   ignoredTransferRules: IgnoredTransferRule[];
-  /** Groupes d'IBAN permettant de consolider plusieurs IBAN sous un même commerçant/entité */
+  /** IBAN groups allowing consolidation of multiple IBANs under a single merchant/entity */
   ibanGroups?: IbanGroup[];
-  /** Tags personnalisés (nom + couleur) pour catégoriser les fichiers CSV importés */
+  /** Custom tags (name + color) to categorize imported CSV files */
   fileTags?: FileTag[];
-  /** Association Drive fileId -> FileTag.id pour les archives dans exports_bruts/ */
+  /** Drive fileId -> FileTag.id mapping for archives in exports_bruts/ */
   importedFileTags?: Record<string, string>;
-  /** Association IBAN propre normalisé -> FileTag.id (permet d'afficher le tag sur les transactions déjà importées) */
+  /** Normalized own IBAN -> FileTag.id mapping (allows showing tags on previously imported transactions) */
   accountFileTags?: Record<string, string>;
 }
 
 export const UNCATEGORIZED_ID = 'uncategorized';
 
 export const CATEGORY_COLOR_PALETTE: string[] = [
-  '#3b82f6', // Bleu
-  '#1d4ed8', // Bleu foncé
+  '#3b82f6', // Blue
+  '#1d4ed8', // Dark Blue
   '#6366f1', // Indigo
   '#8b5cf6', // Violet
-  '#ec4899', // Rose
-  '#ef4444', // Rouge
+  '#ec4899', // Pink
+  '#ef4444', // Red
   '#f97316', // Orange
-  '#f59e0b', // Ambre
-  '#eab308', // Jaune
-  '#10b981', // Émeraude
-  '#14b8a6', // Sarcelle
+  '#f59e0b', // Amber
+  '#eab308', // Yellow
+  '#10b981', // Emerald
+  '#14b8a6', // Teal
   '#06b6d4', // Cyan
-  '#0ea5e9', // Bleu ciel
-  '#84cc16', // Vert lime
-  '#64748b', // Ardoise
-  '#78716c', // Pierre
+  '#0ea5e9', // Sky Blue
+  '#84cc16', // Lime Green
+  '#64748b', // Slate
+  '#78716c', // Stone
 ];
 
 /**
- * Arborescence par défaut à 2 niveaux inspirée de BNP Paribas Fortis.
- * - Niveau 1 : catégories principales (`parentId` absent)
- * - Niveau 2 : sous-catégories (`parentId` vers un ID de niveau 1)
+ * Default 2-level category hierarchy inspired by BNP Paribas Fortis.
+ * - Level 1: main categories (`parentId` omitted)
+ * - Level 2: subcategories (`parentId` pointing to a level-1 ID)
  */
 export const DEFAULT_CATEGORIES: Category[] = [
-  // --- Niveau 1 : Frais fixes ---
-  { id: 'frais-fixes', name: 'Frais fixes', color: '#3b82f6', icon: 'home' },
+  // --- Level 1: Fixed Expenses ---
+  { id: 'frais-fixes', name: 'Fixed Expenses', color: '#3b82f6', icon: 'home' },
   {
     id: 'frais-fixes-credit-habitation',
-    name: 'Crédit habitation',
+    name: 'Mortgage & Housing',
     color: '#1d4ed8',
     parentId: 'frais-fixes',
   },
   {
     id: 'frais-fixes-abonnements',
-    name: 'Abonnements',
+    name: 'Subscriptions',
     color: '#6366f1',
     parentId: 'frais-fixes',
   },
   {
     id: 'frais-fixes-assurances',
-    name: 'Assurances',
+    name: 'Insurance',
     color: '#0284c7',
     parentId: 'frais-fixes',
   },
   {
     id: 'frais-fixes-energie-eau',
-    name: 'Énergie et eau',
+    name: 'Energy & Water',
     color: '#0ea5e9',
     parentId: 'frais-fixes',
   },
   {
     id: 'frais-fixes-autre',
-    name: 'Autre',
+    name: 'Other',
     color: '#60a5fa',
     parentId: 'frais-fixes',
   },
 
-  // --- Niveau 1 : Alimentation et boissons ---
-  { id: 'alimentation-boissons', name: 'Alimentation et boissons', color: '#f59e0b', icon: 'shopping-cart' },
+  // --- Level 1: Food & Drinks ---
+  { id: 'alimentation-boissons', name: 'Food & Drinks', color: '#f59e0b', icon: 'shopping-cart' },
   {
     id: 'alimentation-courses',
-    name: 'Courses',
+    name: 'Groceries',
     color: '#d97706',
     parentId: 'alimentation-boissons',
   },
   {
     id: 'alimentation-cafe-snack',
-    name: 'Café & snack',
+    name: 'Coffee & Snacks',
     color: '#f97316',
     parentId: 'alimentation-boissons',
   },
@@ -152,44 +152,44 @@ export const DEFAULT_CATEGORIES: Category[] = [
     parentId: 'alimentation-boissons',
   },
 
-  // --- Niveau 1 : Transports ---
-  { id: 'transports', name: 'Transports', color: '#06b6d4', icon: 'car' },
+  // --- Level 1: Transport ---
+  { id: 'transports', name: 'Transport', color: '#06b6d4', icon: 'car' },
   {
     id: 'transports-carburant',
-    name: 'Carburant & recharge',
+    name: 'Fuel & Charging',
     color: '#0891b2',
     parentId: 'transports',
   },
   {
     id: 'transports-commun',
-    name: 'Transports en commun',
+    name: 'Public Transit',
     color: '#22d3ee',
     parentId: 'transports',
   },
   {
     id: 'transports-entretien',
-    name: 'Entretien & parking',
+    name: 'Maintenance & Parking',
     color: '#0e7490',
     parentId: 'transports',
   },
 
-  // --- Niveau 1 : Santé ---
-  { id: 'sante', name: 'Santé', color: '#ef4444', icon: 'heart' },
+  // --- Level 1: Health ---
+  { id: 'sante', name: 'Health', color: '#ef4444', icon: 'heart' },
   {
     id: 'sante-soins',
-    name: 'Médecin & soins',
+    name: 'Doctor & Care',
     color: '#dc2626',
     parentId: 'sante',
   },
   {
     id: 'sante-pharmacie',
-    name: 'Pharmacie',
+    name: 'Pharmacy',
     color: '#f87171',
     parentId: 'sante',
   },
 
-  // --- Niveau 1 : Loisirs & shopping ---
-  { id: 'loisirs-shopping', name: 'Loisirs & shopping', color: '#ec4899', icon: 'bag' },
+  // --- Level 1: Leisure & Shopping ---
+  { id: 'loisirs-shopping', name: 'Leisure & Shopping', color: '#ec4899', icon: 'bag' },
   {
     id: 'loisirs-shopping-achats',
     name: 'Shopping',
@@ -198,43 +198,43 @@ export const DEFAULT_CATEGORIES: Category[] = [
   },
   {
     id: 'loisirs-sorties',
-    name: 'Loisirs & sorties',
+    name: 'Entertainment & Outings',
     color: '#a855f7',
     parentId: 'loisirs-shopping',
   },
   {
     id: 'loisirs-voyages',
-    name: 'Voyages',
+    name: 'Travel',
     color: '#c084fc',
     parentId: 'loisirs-shopping',
   },
 
-  // --- Niveau 1 : Revenus ---
-  { id: 'revenus', name: 'Revenus', color: '#10b981', icon: 'wallet' },
+  // --- Level 1: Income ---
+  { id: 'revenus', name: 'Income', color: '#10b981', icon: 'wallet' },
   {
     id: 'revenus-salaire',
-    name: 'Salaire',
+    name: 'Salary',
     color: '#059669',
     parentId: 'revenus',
   },
   {
     id: 'revenus-remboursements',
-    name: 'Remboursements & aides',
+    name: 'Reimbursements & Benefits',
     color: '#34d399',
     parentId: 'revenus',
   },
   {
     id: 'revenus-autres',
-    name: 'Autres revenus',
+    name: 'Other Income',
     color: '#6ee7b7',
     parentId: 'revenus',
   },
 
-  // --- Niveau 1 : Épargne & placements ---
-  { id: 'epargne', name: 'Épargne & placements', color: '#8b5cf6', icon: 'piggy-bank' },
+  // --- Level 1: Savings & Investments ---
+  { id: 'epargne', name: 'Savings & Investments', color: '#8b5cf6', icon: 'piggy-bank' },
 
-  // --- Niveau 1 : Divers ---
-  { id: 'divers', name: 'Divers', color: '#78716c', icon: 'tag' },
+  // --- Level 1: Miscellaneous ---
+  { id: 'divers', name: 'Miscellaneous', color: '#78716c', icon: 'tag' },
 ];
 
 export function createDefaultRulesConfig(): RulesConfig {

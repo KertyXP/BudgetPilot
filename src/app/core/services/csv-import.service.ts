@@ -34,8 +34,8 @@ const REJECTED_STATUS_KEYWORDS = ['refus', 'rejet', 'geweigerd', 'rejected', 'de
 @Injectable({ providedIn: 'root' })
 export class CsvImportService {
   /**
-   * Parse un fichier CSV BNP Paribas Fortis (Belgique), déduplique en interne
-   * et par rapport aux transactions existantes dans `transactions.json`.
+   * Parses a BNP Paribas Fortis (Belgium) CSV file, deduplicates internally
+   * and against existing transactions in `transactions.json`.
    */
   async parseFortisCsvFile(
     file: File,
@@ -64,7 +64,7 @@ export class CsvImportService {
         parsedTransactions: [],
         newTransactions: [],
         duplicateCount: 0,
-        warnings: ['Le fichier CSV est vide.'],
+        warnings: ['The CSV file is empty.'],
       };
     }
 
@@ -78,7 +78,7 @@ export class CsvImportService {
 
     if (parsed.errors.length > 0) {
       for (const err of parsed.errors.slice(0, 5)) {
-        warnings.push(`Ligne ${(err.row ?? 0) + 2} : ${err.message}`);
+        warnings.push(`Row ${(err.row ?? 0) + 2}: ${err.message}`);
       }
     }
 
@@ -87,7 +87,7 @@ export class CsvImportService {
 
     if (!mapping.date || !mapping.amount) {
       throw new Error(
-        `Colonnes obligatoires introuvables dans « ${fileName} » (attendu : Date d'exécution et Montant). Colonnes détectées : ${headers.join(', ') || 'aucune'}.`,
+        `Required columns not found in "${fileName}" (expected: Execution Date and Amount). Detected columns: ${headers.join(', ') || 'none'}.`,
       );
     }
 
@@ -103,12 +103,12 @@ export class CsvImportService {
         continue;
       }
 
-      // Ignore les transactions refusées / rejetées (colonne Statut Fortis)
+      // Skip refused / rejected transactions (Fortis Status column)
       const rawStatus = (mapping.status ? row[mapping.status] : '')?.trim() ?? '';
       if (this.isRejectedStatus(rawStatus)) {
         const reason = (mapping.rejectionReason ? row[mapping.rejectionReason] : '')?.trim();
         warnings.push(
-          `Ligne ${index + 2} ignorée : opération refusée (${rawStatus}${reason ? ` — ${reason}` : ''}).`,
+          `Row ${index + 2} skipped: rejected transaction (${rawStatus}${reason ? ` — ${reason}` : ''}).`,
         );
         continue;
       }
@@ -117,11 +117,11 @@ export class CsvImportService {
       const amount = this.parseEuropeanAmount(rawAmount);
 
       if (!isoDate) {
-        warnings.push(`Ligne ${index + 2} ignorée : date invalide (« ${rawDate} »).`);
+        warnings.push(`Row ${index + 2} skipped: invalid date ("${rawDate}").`);
         continue;
       }
       if (amount === null) {
-        warnings.push(`Ligne ${index + 2} ignorée : montant invalide (« ${rawAmount} »).`);
+        warnings.push(`Row ${index + 2} skipped: invalid amount ("${rawAmount}").`);
         continue;
       }
 
@@ -137,8 +137,8 @@ export class CsvImportService {
       const txType = (mapping.transactionType ? row[mapping.transactionType] : '')?.trim() ?? '';
       const rawSequence = (mapping.sequenceNumber ? row[mapping.sequenceNumber] : '')?.trim() ?? '';
 
-      // BNP Paribas Fortis met "2026-" (sans numéro après le tiret) pour les opérations
-      // pas encore définitivement numérotées : on l'ignore pour ne pas collisionner toutes les lignes !
+      // BNP Paribas Fortis outputs "2026-" (no number after the dash) for pending
+      // transactions not yet permanently numbered: ignore it to avoid collisions!
       const sequenceNumber = this.parseValidSequenceNumber(rawSequence);
 
       const details = this.combineDetails(rawCommunication, rawDetails, txType);
@@ -220,7 +220,7 @@ export class CsvImportService {
   }
 
   /**
-   * Extrait rapidement les IBAN propres uniques (`Numéro de compte`) présents dans un CSV Fortis.
+   * Quickly extracts unique own IBANs (`Numéro de compte`) present in a Fortis CSV.
    */
   extractAccountIbansFromCsvText(rawText: string): string[] {
     const cleanedText = rawText.replace(/^\uFEFF/, '').trim();
@@ -244,14 +244,14 @@ export class CsvImportService {
   }
 
   /**
-   * Valide un numéro de séquence BNP Paribas Fortis.
-   * Rejette les préfixes incomplets comme "2026-" (opérations en cours de comptabilisation)
-   * qui provoqueraient des faux doublons si utilisés comme ID unique.
+   * Validates a BNP Paribas Fortis sequence number.
+   * Rejects incomplete prefixes like "2026-" (pending transactions)
+   * that would cause false duplicates if used as a unique ID.
    */
   parseValidSequenceNumber(raw: string): string | undefined {
     const cleaned = raw.replace(/\s+/g, '').toUpperCase();
     if (!cleaned) return undefined;
-    // Ex: "2026-" ou "-" -> incomplet, pas encore attribué par la banque
+    // E.g. "2026-" or "-" -> incomplete, not yet assigned by the bank
     if (cleaned.endsWith('-') || /^\d{4}-0*$/.test(cleaned)) {
       return undefined;
     }
@@ -259,10 +259,10 @@ export class CsvImportService {
   }
 
   /**
-   * Extrait le nom réel du commerçant depuis le champ Détails d'un paiement par carte
-   * BNP Paribas Fortis lorsque "Nom de la contrepartie" est vide.
+   * Extracts the real merchant name from the Details field of a BNP Paribas Fortis
+   * card payment when "Counterparty Name" is empty.
    *
-   * Exemple réel :
+   * Real example:
    * "PAIEMENT AVEC LA CARTE DE DEBIT NUMERO 4871 04XX XXXX 8858 DR LAURENT GUIOT NAMUR 24/11/2026 VISA DEBIT - Google Pay REFERENCE BANQUE : 2611251424241850 DATE VALEUR : 24/11/2026"
    * -> "DR LAURENT GUIOT NAMUR"
    */
@@ -273,10 +273,10 @@ export class CsvImportService {
   ): string {
     const source = (details || communication || '').replace(/\s+/g, ' ').trim();
     if (!source) {
-      return txType || 'Inconnu';
+      return txType || 'Unknown';
     }
 
-    // 1. Pattern carte bancaire Fortis : "... NUMERO <carte masquée> <COMMERÇANT> <DD/MM/YYYY> ..."
+    // 1. Fortis bank card pattern: "... NUMERO <masked card> <MERCHANT> <DD/MM/YYYY> ..."
     const cardPattern =
       /(?:NUM[EÉ]RO|NUMMER|CARD)\s+(?:[0-9X*]{4}\s+){2,3}[0-9X*]{4}\s+(.+?)(?:\s+\d{2}[/.-]\d{2}[/.-]\d{2,4}\b|\s+(?:BANCONTACT|VISA|MAESTRO|MASTERCARD|DEBIT|REFERENCE\s+BANQUE|BANKREFERENTIE|DATE\s+VALEUR|VALUTADATUM)\b|$)/i;
     const cardMatch = cardPattern.exec(source);
@@ -287,7 +287,7 @@ export class CsvImportService {
       }
     }
 
-    // 2. Fallback si pas de numéro de carte masqué : retire les métadonnées techniques Fortis
+    // 2. Fallback if no masked card number: strip Fortis technical metadata
     const stripped = source
       .replace(
         /^(PAIEMENT\s+AVEC\s+LA\s+CARTE\s+DE\s+DEBIT|PAIEMENT\s+PAR\s+CARTE|PAIEMENT\s+SANS\s+CONTACT|BETALING\s+MET\s+DEBETKAART|BETALING\s+MET\s+KAART|RETRAIT\s+D['’]ESPECES|DOMICILIATION\s+EUROPEENNE|VIREMENT\s+EN\s+EUROS|ORDRE\s+PERMANENT)\s*/i,
@@ -304,16 +304,16 @@ export class CsvImportService {
       return stripped.slice(0, 80);
     }
 
-    return txType || source.slice(0, 60) || 'Inconnu';
+    return txType || source.slice(0, 60) || 'Unknown';
   }
 
   /**
-   * Calcule un ID déterministe SHA-256 :
-   * - Si `sequenceNumber` valide est présent : SHA-256 de `fortis-seq:<accountIban>:<sequenceNumber>`
-   *   (ou `fortis-seq:<sequenceNumber>` si aucun IBAN de compte n'est présent).
-   *   Inclure `accountIban` évite toute collision entre deux comptes Fortis dont les numéros de
-   *   séquence repartent chacun de `YYYY-00001`.
-   * - Sinon : SHA-256 de `[accountIban|]date|amount|iban|name|details#<occurrence_journalière>`
+   * Computes a deterministic SHA-256 ID:
+   * - If a valid `sequenceNumber` is present: SHA-256 of `fortis-seq:<accountIban>:<sequenceNumber>`
+   *   (or `fortis-seq:<sequenceNumber>` if no account IBAN is present).
+   *   Including `accountIban` prevents collisions between two Fortis accounts whose sequence
+   *   numbers both restart from `YYYY-00001`.
+   * - Otherwise: SHA-256 of `[accountIban|]date|amount|iban|name|details#<daily_occurrence>`
    */
   async computeDeterministicId(
     fields: {
@@ -356,13 +356,12 @@ export class CsvImportService {
   }
 
   /**
-   * Construit les clés de déduplication des transactions déjà enregistrées,
-   * y compris la compatibilité ascendante avec les anciens IDs (sans `accountIban`).
+   * Builds deduplication keys for already-saved transactions,
+   * including backward compatibility with legacy IDs (without `accountIban`).
    *
-   * Sécurité : pour une ancienne transaction dont l'ID n'est pas encore au format
-   * `fortis-seq:<accountIban>:<seq>`, on exige la correspondance `(seq, date, amount)`
-   * plutôt que `(accountIban, seq)` seul, afin qu'un `accountIban` corrompu sur une
-   * ancienne transaction d'un autre compte ne puisse jamais bloquer le vrai compte.
+   * Safety: for a legacy transaction whose ID is not yet in `fortis-seq:<accountIban>:<seq>` format,
+   * we require matching `(seq, date, amount)` rather than `(accountIban, seq)` alone,
+   * so a corrupted `accountIban` on a legacy transaction from another account can never block the real account.
    */
   private async buildExistingLookup(existing: Set<string> | Transaction[]): Promise<{
     knownIds: Set<string>;
@@ -422,14 +421,14 @@ export class CsvImportService {
 
     if (hasComma && hasDot) {
       if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
-        // Format européen : 1.250,50
+        // European format: 1.250,50
         cleaned = cleaned.replace(/\./g, '').replace(',', '.');
       } else {
-        // Format anglo-saxon : 1,250.50
+        // US/UK format: 1,250.50
         cleaned = cleaned.replace(/,/g, '');
       }
     } else if (hasComma) {
-      // Format européen : -12,50
+      // European format: -12,50
       cleaned = cleaned.replace(',', '.');
     }
 
@@ -448,7 +447,7 @@ export class CsvImportService {
       return this.formatValidDate(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
     }
 
-    // DD/MM/YYYY ou DD-MM-YYYY ou DD.MM.YYYY (standard Fortis)
+    // DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY (Fortis standard)
     const euMatch = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(trimmed);
     if (euMatch) {
       return this.formatValidDate(Number(euMatch[3]), Number(euMatch[2]), Number(euMatch[1]));

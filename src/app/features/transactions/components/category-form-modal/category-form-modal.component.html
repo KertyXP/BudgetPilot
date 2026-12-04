@@ -1,29 +1,29 @@
 <form (ngSubmit)="submit()">
   <app-modal-dialog [title]="modalTitle()" maxWidth="lg" (closed)="closed.emit()">
     <p modalSubtitle class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-      Sauvegardé automatiquement dans <code class="font-mono">regles.json</code> sur Google Drive.
+      Automatically saved to <code class="font-mono">regles.json</code> on Google Drive.
     </p>
 
     <div class="space-y-4">
-      <!-- Nom -->
+      <!-- Name -->
       <div>
         <label class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-          Nom de la catégorie
+          Category Name
         </label>
         <input
           type="text"
           name="catFormName"
           [(ngModel)]="name"
-          placeholder="Ex : Restaurants, Pharmacie, Abonnements…"
+          placeholder="E.g.: Restaurants, Pharmacy, Subscriptions…"
           required
           class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
         />
       </div>
 
-      <!-- Niveau / Catégorie parente -->
+      <!-- Level / Parent category -->
       <div>
         <label class="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-          Catégorie parente
+          Parent Category
         </label>
         <select
           name="catFormParentId"
@@ -31,17 +31,17 @@
           (ngModelChange)="onParentChanged($event)"
           class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
         >
-          <option value="">Aucune — Catégorie principale (racine)</option>
+          <option value="">None — Main category (root)</option>
           @for (opt of availableParents(); track opt.category.id) {
             <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
           }
         </select>
       </div>
 
-      <!-- Couleur + Palette -->
+      <!-- Color + Palette -->
       <div>
         <label class="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200">
-          Couleur
+          Color
         </label>
         <div class="flex items-center gap-3">
           <input
@@ -65,13 +65,13 @@
               [class.ring-offset-2]="color.toLowerCase() === swatch.toLowerCase()"
               [class.ring-slate-900]="color.toLowerCase() === swatch.toLowerCase()"
               [class.dark:ring-white]="color.toLowerCase() === swatch.toLowerCase()"
-              [attr.aria-label]="'Couleur ' + swatch"
+              [attr.aria-label]="'Color ' + swatch"
             ></button>
           }
         </div>
       </div>
 
-      <!-- Transfert interne -->
+      <!-- Internal transfer -->
       <label
         class="inline-flex cursor-pointer items-center gap-2.5 text-xs font-medium text-slate-600 dark:text-slate-300"
       >
@@ -81,7 +81,7 @@
           [(ngModel)]="isInternalTransfer"
           class="h-4 w-4 rounded border-slate-300 text-indigo-600"
         />
-        Transfert interne (excluable dans le tableau de bord)
+        Internal transfer (excludable in the dashboard)
       </label>
     </div>
 
@@ -91,7 +91,7 @@
         (click)="closed.emit()"
         class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
       >
-        Annuler
+        Cancel
       </button>
       <button
         type="submit"
@@ -99,9 +99,9 @@
         class="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
       >
         @if (isSaving()) {
-          Enregistrement…
+          Saving…
         } @else {
-          {{ editingCategory() ? 'Mettre à jour' : 'Créer' }}
+          {{ editingCategory() ? 'Update' : 'Create' }}
         }
       </button>
     </div>

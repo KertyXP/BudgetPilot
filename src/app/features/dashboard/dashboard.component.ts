@@ -32,8 +32,8 @@ import {
   DashboardKpiCard,
   DashboardTab,
   DonutSliceItem,
-  FR_MONTHS_LONG,
   InterAccountSlice,
+  MONTHS_LONG,
   PeriodMode,
   RollingYearWindow,
   TopMerchant,
@@ -143,22 +143,22 @@ export class DashboardComponent {
         const [yStr, mStr] = this.selectedMonth().split('-');
         const m = Number(mStr);
         return Number.isFinite(m) && m >= 1 && m <= 12
-          ? `${FR_MONTHS_LONG[m - 1]} ${yStr}`
-          : `Mois ${this.selectedMonth()}`;
+          ? `${MONTHS_LONG[m - 1]} ${yStr}`
+          : `Month ${this.selectedMonth()}`;
       }
       case 'quarter':
-        return `Trimestre T${this.selectedQuarter()} ${this.selectedYear()}`;
+        return `Quarter Q${this.selectedQuarter()} ${this.selectedYear()}`;
       case 'year':
-        return `Année ${this.selectedYear()}`;
+        return `Year ${this.selectedYear()}`;
       case 'last12m_avg': {
         const win = this.rollingYearWindow();
-        return `Moyenne / mois (${formatIsoDateFr(win.from)} → ${formatIsoDateFr(win.to)}, ÷ ${win.monthsDivisor} mois)`;
+        return `Monthly Avg (${formatIsoDateFr(win.from)} → ${formatIsoDateFr(win.to)}, ÷ ${win.monthsDivisor} mo)`;
       }
       case 'custom':
-        return `Du ${formatIsoDateFr(this.customFrom())} au ${formatIsoDateFr(this.customTo())}`;
+        return `From ${formatIsoDateFr(this.customFrom())} to ${formatIsoDateFr(this.customTo())}`;
       case 'all':
       default:
-        return 'Tout l’historique';
+        return 'All time';
     }
   });
 
@@ -171,7 +171,7 @@ export class DashboardComponent {
     return map;
   });
 
-  /** Transactions actives (hors intercompte) filtrées par période, triées par date décroissante */
+  /** Active transactions (excluding inter-account) filtered by period, sorted by descending date */
   readonly periodTransactions = computed<Transaction[]>(() => {
     const mode = this.periodMode();
     const rollingWin = mode === 'last12m_avg' ? this.rollingYearWindow() : null;
@@ -201,7 +201,7 @@ export class DashboardComponent {
   readonly dashboardTabs = computed<DashboardTabDescriptor[]>(() => [
     {
       id: 'expenses',
-      label: 'Dépenses',
+      label: 'Expenses',
       count: this.periodExpenseCount(),
       activeTabClass:
         'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400',
@@ -209,7 +209,7 @@ export class DashboardComponent {
     },
     {
       id: 'income',
-      label: 'Rentrées',
+      label: 'Income',
       count: this.periodIncomeTransactions().length,
       activeTabClass:
         'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400',
@@ -218,7 +218,7 @@ export class DashboardComponent {
     },
     {
       id: 'interaccount',
-      label: 'Intercomptes',
+      label: 'Inter-account',
       count: this.periodInterAccountTransactions().length,
       activeTabClass: 'border-sky-600 text-sky-600 dark:border-sky-400 dark:text-sky-400',
       activeBadgeClass: 'bg-sky-100 text-sky-700 dark:bg-sky-950/70 dark:text-sky-300',
@@ -355,7 +355,7 @@ export class DashboardComponent {
         return [
           {
             id: 'income-total',
-            label: isAvg ? 'Rentrées moyennes / mois' : 'Rentrées totales',
+            label: isAvg ? 'Avg. Monthly Income' : 'Total Income',
             value: k.income,
             format: 'currency',
             valueClass: 'text-emerald-600 dark:text-emerald-400',
@@ -363,29 +363,29 @@ export class DashboardComponent {
           },
           {
             id: 'income-count',
-            label: 'Nombre de rentrées',
+            label: 'Income Count',
             value: k.count,
             format: 'integer',
             valueClass: 'text-slate-900 dark:text-white',
-            secondaryText: isAvg ? `${k.avgCountPerMonth.toFixed(1)} / mois` : undefined,
+            secondaryText: isAvg ? `${k.avgCountPerMonth.toFixed(1)} / mo` : undefined,
           },
           {
             id: 'income-avg',
-            label: 'Montant moyen / rentrée',
+            label: 'Average per Entry',
             value: k.count > 0 ? k.avgPerTx : null,
             format: 'currency',
             valueClass: 'text-emerald-600 dark:text-emerald-400',
           },
           {
             id: 'income-cat',
-            label: 'Catégorisées',
+            label: 'Categorized',
             value: k.categorizedPct,
             format: 'percent',
             valueClass: 'text-slate-900 dark:text-white',
             link:
               k.categorizedPct < 100
                 ? {
-                    label: 'Compléter →',
+                    label: 'Complete →',
                     routerLink: '/transactions',
                     queryParams: { category: 'uncategorized' },
                     colorClass: 'text-emerald-600 dark:text-emerald-400',
@@ -399,7 +399,7 @@ export class DashboardComponent {
         return [
           {
             id: 'ic-inflows',
-            label: isAvg ? 'Entrées intercompte / mois' : 'Entrées intercompte',
+            label: isAvg ? 'Inter-account Inflows / mo' : 'Inter-account Inflows',
             value: k.inflows,
             format: 'currency',
             prefix: '+',
@@ -410,7 +410,7 @@ export class DashboardComponent {
           },
           {
             id: 'ic-outflows',
-            label: isAvg ? 'Sorties intercompte / mois' : 'Sorties intercompte',
+            label: isAvg ? 'Inter-account Outflows / mo' : 'Inter-account Outflows',
             value: k.outflows,
             format: 'currency',
             prefix: '-',
@@ -421,7 +421,7 @@ export class DashboardComponent {
           },
           {
             id: 'ic-net',
-            label: isAvg ? 'Solde net intercompte / mois' : 'Solde net intercompte',
+            label: isAvg ? 'Net Inter-account / mo' : 'Net Inter-account',
             value: k.net,
             format: 'currency',
             valueClass:
@@ -432,13 +432,13 @@ export class DashboardComponent {
           },
           {
             id: 'ic-count',
-            label: 'Opérations',
+            label: 'Transactions',
             value: k.count,
             format: 'integer',
             valueClass: 'text-slate-900 dark:text-white',
-            secondaryText: `${k.inflowCount} entrée(s) · ${k.outflowCount} sortie(s)`,
+            secondaryText: `${k.inflowCount} inflow(s) · ${k.outflowCount} outflow(s)`,
             link: {
-              label: 'Gérer les règles →',
+              label: 'Manage rules →',
               routerLink: '/settings',
               queryParams: { tab: 'transfers' },
               colorClass: 'text-sky-600 dark:text-sky-400',
@@ -452,7 +452,7 @@ export class DashboardComponent {
         return [
           {
             id: 'exp-income',
-            label: isAvg ? 'Revenus moyens / mois' : 'Revenus totaux',
+            label: isAvg ? 'Avg. Monthly Income' : 'Total Income',
             value: k.income,
             format: 'currency',
             valueClass: 'text-emerald-600 dark:text-emerald-400',
@@ -460,7 +460,7 @@ export class DashboardComponent {
           },
           {
             id: 'exp-expenses',
-            label: isAvg ? 'Dépenses moyennes / mois' : 'Dépenses totales',
+            label: isAvg ? 'Avg. Monthly Expenses' : 'Total Expenses',
             value: k.expenses,
             format: 'currency',
             valueClass: 'text-rose-600 dark:text-rose-400',
@@ -468,7 +468,7 @@ export class DashboardComponent {
           },
           {
             id: 'exp-net',
-            label: isAvg ? 'Solde net moyen / mois' : 'Solde net',
+            label: isAvg ? 'Avg. Monthly Net' : 'Net Balance',
             value: k.net,
             format: 'currency',
             valueClass:
@@ -479,7 +479,7 @@ export class DashboardComponent {
           },
           {
             id: 'exp-savings',
-            label: 'Taux d’épargne',
+            label: 'Savings Rate',
             value: k.income > 0 ? k.savingsRate : null,
             format: 'percent',
             digitsInfo: '1.1-1',
@@ -490,14 +490,14 @@ export class DashboardComponent {
           },
           {
             id: 'exp-cat',
-            label: 'Catégorisées',
+            label: 'Categorized',
             value: k.categorizedPct,
             format: 'percent',
             valueClass: 'text-slate-900 dark:text-white',
             link:
               k.categorizedPct < 100
                 ? {
-                    label: 'Compléter →',
+                    label: 'Complete →',
                     routerLink: '/transactions',
                     queryParams: { category: 'uncategorized' },
                     colorClass: 'text-indigo-600 dark:text-indigo-400',
@@ -583,7 +583,7 @@ export class DashboardComponent {
   );
 
   readonly monthlyGroupingLabel = computed(() =>
-    this.monthlyGroupingLevel() === 1 ? 'niveau 1' : 'niveau 2 / sous-catégories',
+    this.monthlyGroupingLevel() === 1 ? 'level 1' : 'level 2 / subcategories',
   );
 
   readonly monthlyLabels = computed<string[]>(() =>
@@ -612,7 +612,7 @@ export class DashboardComponent {
       const grp = this.selectedInterAccountGroup();
       if (!grp) return null;
       return {
-        prefixLabel: 'Filtre intercompte actif :',
+        prefixLabel: 'Active inter-account filter:',
         label: grp,
         dotColor: '#0ea5e9',
         accent: 'sky' as DashboardAccent,
@@ -625,7 +625,7 @@ export class DashboardComponent {
     if (!activeCatId) return null;
     const parentId = this.selectedParentId();
     return {
-      prefixLabel: 'Filtre catégorie actif :',
+      prefixLabel: 'Active category filter:',
       label: this.categoryLabel(activeCatId),
       dotColor: this.categoryColor(activeCatId),
       accent: (tab === 'income' ? 'emerald' : 'indigo') as DashboardAccent,
@@ -649,9 +649,9 @@ export class DashboardComponent {
 
     if (tab === 'interaccount') {
       return {
-        title: isAvg ? 'Volume intercompte moyen / mois' : 'Répartition par compte / règle',
-        subtitle: 'Volume cumulé (entrées + sorties) · cliquez pour filtrer',
-        emptyMessage: 'Aucune transaction intercompte sur cette période.',
+        title: isAvg ? 'Avg. Monthly Inter-account Volume' : 'Breakdown by Account / Rule',
+        subtitle: 'Combined volume (inflows + outflows) · click to filter',
+        emptyMessage: 'No inter-account transactions in this period.',
         slices: this.interAccountSlices().map((s) => ({
           id: s.key,
           name: s.name,
@@ -673,9 +673,9 @@ export class DashboardComponent {
     const parentId = this.activeLevel1Id();
     if (tab === 'income') {
       return {
-        title: isAvg ? 'Rentrées moyennes / mois par catégorie' : 'Rentrées par catégorie',
-        subtitle: 'Cliquez sur une tranche pour filtrer · couleurs personnalisées',
-        emptyMessage: 'Aucune rentrée sur cette période.',
+        title: isAvg ? 'Avg. Monthly Income by Category' : 'Income by Category',
+        subtitle: 'Click a slice to filter · custom colors',
+        emptyMessage: 'No income in this period.',
         slices: toDonutItems(this.incomeSlices()),
         selectedId: this.selectedCategoryId(),
         highlightedParentId: parentId,
@@ -688,9 +688,9 @@ export class DashboardComponent {
     }
 
     return {
-      title: isAvg ? 'Dépenses moyennes / mois par catégorie' : 'Dépenses par catégorie',
-      subtitle: 'Cliquez sur une tranche pour filtrer · couleurs personnalisées',
-      emptyMessage: 'Aucune dépense sur cette période.',
+      title: isAvg ? 'Avg. Monthly Expenses by Category' : 'Expenses by Category',
+      subtitle: 'Click a slice to filter · custom colors',
+      emptyMessage: 'No expenses in this period.',
       slices: toDonutItems(this.expenseSlices()),
       selectedId: this.selectedCategoryId(),
       highlightedParentId: parentId,
@@ -724,7 +724,7 @@ export class DashboardComponent {
       const datasets: ChartDataset<'bar' | 'line', number[]>[] = [
         {
           type: 'bar',
-          label: 'Entrées intercompte',
+          label: 'Inter-account inflows',
           data: months.map((m) => Math.round((inflowsByMonth.get(m) ?? 0) * 100) / 100),
           backgroundColor: '#10b981',
           borderRadius: 4,
@@ -732,7 +732,7 @@ export class DashboardComponent {
         },
         {
           type: 'bar',
-          label: 'Sorties intercompte',
+          label: 'Inter-account outflows',
           data: months.map((m) => Math.round((outflowsByMonth.get(m) ?? 0) * 100) / 100),
           backgroundColor: '#0284c7',
           borderRadius: 4,
@@ -743,20 +743,20 @@ export class DashboardComponent {
       if (isAvg) {
         if (kpi.inflows > 0) {
           datasets.push(
-            buildAverageLineDataset('Moy. entrées / mois', months, kpi.inflows, '#059669'),
+            buildAverageLineDataset('Avg. inflows / mo', months, kpi.inflows, '#059669'),
           );
         }
         if (kpi.outflows > 0) {
           datasets.push(
-            buildAverageLineDataset('Moy. sorties / mois', months, kpi.outflows, '#0369a1'),
+            buildAverageLineDataset('Avg. outflows / mo', months, kpi.outflows, '#0369a1'),
           );
         }
       }
 
       return {
-        title: 'Évolution mensuelle des flux intercompte',
-        subtitle: 'Entrées vs sorties intercompte par mois',
-        emptyMessage: 'Aucune donnée mensuelle sur cette période.',
+        title: 'Monthly Inter-account Flow Trend',
+        subtitle: 'Monthly inter-account inflows vs. outflows',
+        emptyMessage: 'No monthly data in this period.',
         labels: months,
         datasets,
         stacked: false,
@@ -778,7 +778,7 @@ export class DashboardComponent {
         ...(isAvg && kpi.income > 0
           ? [
               buildAverageLineDataset(
-                'Moy. rentrées / mois',
+                'Avg. income / mo',
                 months,
                 kpi.income,
                 '#059669',
@@ -789,11 +789,11 @@ export class DashboardComponent {
       ];
 
       return {
-        title: 'Évolution mensuelle des rentrées',
+        title: 'Monthly Income Trend',
         subtitle: isAvg
-          ? `Barres empilées (${groupingLabel}) par catégorie + moyenne mensuelle en pointillés`
-          : `Barres empilées (${groupingLabel}) aux couleurs des catégories`,
-        emptyMessage: 'Aucune rentrée mensuelle sur cette période.',
+          ? `Stacked bars (${groupingLabel}) by category + dashed monthly average`
+          : `Stacked bars (${groupingLabel}) in category colors`,
+        emptyMessage: 'No monthly income in this period.',
         labels: months,
         datasets,
         stacked: true,
@@ -825,7 +825,7 @@ export class DashboardComponent {
     );
     const incomeDataset: ChartDataset<'line', number[]> = {
       type: 'line',
-      label: 'Revenus',
+      label: 'Income',
       data: months.map((m) => Math.round((incomeByMonth.get(m) ?? 0) * 100) / 100),
       borderColor: '#10b981',
       backgroundColor: '#10b981',
@@ -841,7 +841,7 @@ export class DashboardComponent {
     const avgLineDatasets: ChartDataset<'line', number[]>[] = isAvg
       ? [
           buildAverageLineDataset(
-            'Moy. dépenses / mois',
+            'Avg. expenses / mo',
             months,
             kpi.expenses,
             '#f43f5e',
@@ -850,7 +850,7 @@ export class DashboardComponent {
           ...(kpi.income > 0
             ? [
                 buildAverageLineDataset(
-                  'Moy. revenus / mois',
+                  'Avg. income / mo',
                   months,
                   kpi.income,
                   '#059669',
@@ -862,11 +862,11 @@ export class DashboardComponent {
       : [];
 
     return {
-      title: 'Évolution mensuelle des dépenses & revenus',
+      title: 'Monthly Expenses & Income Trend',
       subtitle: isAvg
-        ? `Barres empilées (${groupingLabel}) aux couleurs des catégories + moyennes mensuelles en pointillés`
-        : `Barres empilées (${groupingLabel}) aux couleurs des catégories + courbe verte des revenus`,
-      emptyMessage: 'Aucune donnée mensuelle sur cette période.',
+        ? `Stacked bars (${groupingLabel}) in category colors + dashed monthly averages`
+        : `Stacked bars (${groupingLabel}) in category colors + green income line`,
+      emptyMessage: 'No monthly data in this period.',
       labels: months,
       datasets: [...barDatasets, incomeDataset, ...avgLineDatasets],
       stacked: true,
@@ -880,36 +880,36 @@ export class DashboardComponent {
 
     if (this.activeTab() === 'income') {
       return {
-        title: 'Top 10 des sources de rentrées',
+        title: 'Top 10 Income Sources',
         subtitle: isAvg
-          ? 'Classées par rentrée moyenne mensuelle sur la dernière année'
-          : 'Classées par montant total reçu sur la période sélectionnée',
+          ? 'Ranked by average monthly income over the past year'
+          : 'Ranked by total amount received in the selected period',
         categoryLabel,
-        emptyMessage: 'Aucune rentrée à classer pour ce filtre.',
+        emptyMessage: 'No income to rank for this filter.',
         items: this.topIncomeSources(),
         accent: 'emerald' as DashboardAccent,
         barColor: catId ? this.categoryColor(catId) : '#10b981',
         amountPrefix: '+',
-        linkLabel: 'Voir les rentrées →',
+        linkLabel: 'View income →',
         linkQueryParams: { category: 'all', min: '0.01' } as Record<string, string>,
-        ibanGroupTooltip: 'Rentrées cumulées sur plusieurs IBAN regroupés',
+        ibanGroupTooltip: 'Combined income across multiple grouped IBANs',
       };
     }
 
     return {
-      title: 'Top 10 des commerçants',
+      title: 'Top 10 Merchants',
       subtitle: isAvg
-        ? 'Classés par dépense moyenne mensuelle sur la dernière année'
-        : 'Classés par montant total dépensé sur la période sélectionnée',
+        ? 'Ranked by average monthly spend over the past year'
+        : 'Ranked by total amount spent in the selected period',
       categoryLabel,
-      emptyMessage: 'Aucune dépense à classer pour ce filtre.',
+      emptyMessage: 'No expenses to rank for this filter.',
       items: this.topMerchants(),
       accent: 'indigo' as DashboardAccent,
       barColor: catId ? this.categoryColor(catId) : '#6366f1',
       amountPrefix: '',
-      linkLabel: 'Toutes les transactions →',
+      linkLabel: 'All transactions →',
       linkQueryParams: { category: 'all' } as Record<string, string>,
-      ibanGroupTooltip: 'Dépenses cumulées sur plusieurs IBAN regroupés',
+      ibanGroupTooltip: 'Combined spending across multiple grouped IBANs',
     };
   });
 
@@ -1040,12 +1040,12 @@ export class DashboardComponent {
       tx.merchantName?.trim() ||
       tx.counterpartyName?.trim() ||
       tx.counterpartyIban?.trim() ||
-      'Autre intercompte'
+      'Other inter-account'
     );
   }
 
   categoryLabel(categoryId: string): string {
-    return this.state.getCategoryFullLabel(categoryId, 'Non catégorisé');
+    return this.state.getCategoryFullLabel(categoryId, 'Uncategorized');
   }
 
   categoryColor(categoryId: string): string {
@@ -1066,7 +1066,7 @@ export class DashboardComponent {
     });
   }
 
-  // --- Méthodes internes de calcul ---
+  // --- Internal calculation methods ---
   private matchesSelectedPeriod(
     tx: Transaction,
     mode: PeriodMode,
@@ -1150,10 +1150,10 @@ export class DashboardComponent {
         categoryId,
         name:
           categoryId === UNCATEGORIZED_ID
-            ? 'Non catégorisé'
+            ? 'Uncategorized'
             : level === 2
               ? getCategoryFullLabel(categoryId, catMap)
-              : (catMap.get(categoryId)?.name ?? 'Non catégorisé'),
+              : (catMap.get(categoryId)?.name ?? 'Uncategorized'),
         color:
           categoryId === UNCATEGORIZED_ID
             ? '#cbd5e1'
@@ -1200,14 +1200,14 @@ export class DashboardComponent {
     return Array.from(totals.entries())
       .map(([cid, data]) => {
         const cat = catMap.get(cid);
-        const fullLabel = getCategoryFullLabel(cid, catMap, 'Autre');
+        const fullLabel = getCategoryFullLabel(cid, catMap, 'Other');
         const relativeLabel =
           parentPrefix && fullLabel.startsWith(parentPrefix)
             ? fullLabel.slice(parentPrefix.length)
-            : (cat?.name ?? 'Autre');
+            : (cat?.name ?? 'Other');
         return {
           categoryId: cid,
-          name: cid === parentId ? `${cat?.name ?? 'Catégorie'} (général)` : relativeLabel,
+          name: cid === parentId ? `${cat?.name ?? 'Category'} (general)` : relativeLabel,
           color: getCategoryEffectiveColor(cid, catMap, '#94a3b8'),
           total: Math.round((data.total / divisor) * 100) / 100,
           count: data.count,
@@ -1230,7 +1230,7 @@ export class DashboardComponent {
     for (const tx of list) {
       const ibanGroup = this.state.getIbanGroupForIban(tx.counterpartyIban);
       const name =
-        ibanGroup?.name || tx.merchantName?.trim() || tx.counterpartyName?.trim() || 'Inconnu';
+        ibanGroup?.name || tx.merchantName?.trim() || tx.counterpartyName?.trim() || 'Unknown';
       const abs = Math.abs(tx.amount);
       const prev = byMerchant.get(name);
       if (prev) {

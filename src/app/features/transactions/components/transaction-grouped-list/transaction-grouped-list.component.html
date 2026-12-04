@@ -11,14 +11,14 @@
       "
     >
       <div class="flex items-start gap-3">
-        <!-- Checkbox du groupe -->
+        <!-- Group checkbox -->
         <div class="pt-1">
           <input
             type="checkbox"
             [checked]="groupChecked"
             [indeterminate]="groupPartial"
             (change)="toggleGroupSelection.emit(group)"
-            [attr.aria-label]="'Sélectionner le groupe ' + group.displayLabel"
+            [attr.aria-label]="'Select group ' + group.displayLabel"
             class="h-4 w-4 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
           />
         </div>
@@ -43,11 +43,11 @@
                   "
                 >
                   @if (group.groupType === 'iban_group') {
-                    Groupe · {{ group.ibans?.length || 1 }} IBAN
+                    Group · {{ group.ibans?.length || 1 }} IBAN(s)
                   } @else if (group.groupType === 'iban') {
                     IBAN
                   } @else {
-                    Motif / Carte
+                    Pattern / Card
                   }
                 </span>
                 <h3 class="truncate text-sm font-bold text-slate-900 dark:text-white">
@@ -79,10 +79,10 @@
               </div>
 
               <p class="text-xs text-slate-500 dark:text-slate-400">
-                <strong>{{ group.count }}</strong> transaction(s) · du
-                {{ formatDate(group.dateRange.min) }} au {{ formatDate(group.dateRange.max) }} ·
+                <strong>{{ group.count }}</strong> transaction(s) · from
+                {{ formatDate(group.dateRange.min) }} to {{ formatDate(group.dateRange.max) }} ·
                 <span class="text-indigo-600 dark:text-indigo-400">
-                  {{ group.sharePct | number: '1.1-1' }} % du volume
+                  {{ group.sharePct | number: '1.1-1' }}% of volume
                 </span>
               </p>
             </div>
@@ -105,7 +105,7 @@
                   (click)="createRule.emit(group.transactions)"
                   class="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300 dark:hover:bg-indigo-950"
                 >
-                  Créer règle
+                  Create rule
                 </button>
                 @if (group.groupType === 'iban') {
                   <button
@@ -114,7 +114,7 @@
                     [disabled]="isSaving()"
                     class="rounded-lg bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-700 transition hover:bg-teal-100 disabled:opacity-50 dark:bg-teal-950/70 dark:text-teal-300 dark:hover:bg-teal-950"
                   >
-                    Grouper IBAN
+                    Group IBAN
                   </button>
                 } @else if (group.groupType === 'iban_group') {
                   <a
@@ -122,7 +122,7 @@
                     [queryParams]="{ tab: 'groups' }"
                     class="rounded-lg bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-700 transition hover:bg-teal-100 dark:bg-teal-950/70 dark:text-teal-300 dark:hover:bg-teal-950"
                   >
-                    Gérer groupe
+                    Manage group
                   </a>
                 }
                 @if (group.iban) {
@@ -132,7 +132,7 @@
                     [disabled]="isSaving()"
                     class="rounded-lg border border-sky-200 bg-sky-50/70 px-2.5 py-1 text-[11px] font-medium text-sky-700 transition hover:bg-sky-100 disabled:opacity-50 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300 dark:hover:bg-sky-950"
                   >
-                    Marquer intercompte
+                    Mark inter-account
                   </button>
                 }
                 <button
@@ -141,14 +141,14 @@
                   class="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                 >
                   {{
-                    expandedGroups().has(group.key) ? 'Masquer' : 'Opérations (' + group.count + ')'
+                    expandedGroups().has(group.key) ? 'Hide' : 'Transactions (' + group.count + ')'
                   }}
                 </button>
               </div>
             </div>
           </div>
 
-          <!-- Détail dépliable des transactions du groupe -->
+          <!-- Expandable group transaction details -->
           @if (expandedGroups().has(group.key)) {
             <div class="mt-3 rounded-xl bg-slate-50 p-2.5 dark:bg-slate-800/60">
               <ul class="divide-y divide-slate-200/70 dark:divide-slate-700/60">
@@ -181,16 +181,16 @@
                       <span
                         class="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-950/70 dark:text-sky-300"
                       >
-                        Intercompte
+                        Inter-account
                       </span>
                     }
                     <button
                       type="button"
                       (click)="openDetail.emit(tx)"
-                      title="Voir tous les détails de la transaction"
+                      title="View full transaction details"
                       class="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-slate-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-indigo-400"
                     >
-                      Détails
+                      Details
                     </button>
                   </li>
                 }

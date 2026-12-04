@@ -44,7 +44,7 @@ import { DriveProject } from '../../models';
             type="button"
             (click)="theme.toggle()"
             class="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 shadow-xs hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-            [title]="theme.isDark() ? 'Passer en mode clair' : 'Passer en mode sombre'"
+            [title]="theme.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
           >
             @if (theme.isDark()) {
               <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
@@ -71,7 +71,7 @@ import { DriveProject } from '../../models';
               (click)="onLogout()"
               class="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
             >
-              Déconnexion
+              Sign out
             </button>
           }
         </div>
@@ -84,11 +84,11 @@ import { DriveProject } from '../../models';
               class="h-10 w-10 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600 dark:border-indigo-950 dark:border-t-indigo-400"
             ></div>
             <p class="mt-4 text-sm font-medium text-slate-600 dark:text-slate-400">
-              Vérification de votre session Google Drive…
+              Checking your Google Drive session…
             </p>
           </div>
         } @else if (!auth.isAuthenticated()) {
-          <!-- Écran de Connexion -->
+          <!-- Sign-in Screen -->
           <div class="mx-auto max-w-2xl">
             <div
               class="rounded-3xl border border-slate-200/80 bg-white p-8 shadow-xl shadow-slate-200/40 dark:border-slate-800 dark:bg-slate-900 dark:shadow-none sm:p-10"
@@ -97,26 +97,26 @@ import { DriveProject } from '../../models';
                 class="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 dark:border-indigo-900/70 dark:bg-indigo-950/70 dark:text-indigo-300"
               >
                 <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
-                Architecture Zero-Database · Données 100 % sur votre Google Drive
+                Zero-Database Architecture · 100% of your data on your Google Drive
               </div>
 
               <h1
                 class="mt-5 text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl"
               >
-                Pilotez votre budget sans jamais céder vos données bancaires.
+                Manage your budget without ever giving up your banking data.
               </h1>
 
               <p class="mt-4 text-base leading-relaxed text-slate-600 dark:text-slate-300">
-                Importez vos exports CSV <strong>BNP Paribas Fortis</strong>, catégorisez 80 % de
-                vos dépenses en quelques clics grâce au moteur Pareto, et visualisez vos graphiques
-                sur PC comme sur smartphone.
+                Import your <strong>BNP Paribas Fortis</strong> CSV exports, categorize 80% of
+                your spending in just a few clicks with the Pareto engine, and view your charts
+                on desktop and mobile alike.
               </p>
 
               @if (auth.authError(); as err) {
                 <div
                   class="mt-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-200"
                 >
-                  <p class="font-semibold">Connexion impossible</p>
+                  <p class="font-semibold">Unable to sign in</p>
                   <p class="mt-1">{{ err }}</p>
                 </div>
               }
@@ -132,7 +132,7 @@ import { DriveProject } from '../../models';
                     <span
                       class="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white"
                     ></span>
-                    Connexion en cours…
+                    Signing in…
                   } @else {
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
                       <path
@@ -155,7 +155,7 @@ import { DriveProject } from '../../models';
                         opacity=".95"
                       />
                     </svg>
-                    Se connecter avec Google
+                    Sign in with Google
                   }
                 </button>
               </div>
@@ -163,35 +163,35 @@ import { DriveProject } from '../../models';
               <div class="mt-8 grid grid-cols-1 gap-4 border-t border-slate-100 pt-6 dark:border-slate-800 sm:grid-cols-3">
                 <div>
                   <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                    Scope restreint
+                    Restricted Scope
                   </p>
                   <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                    Accès limité à <code class="font-mono">drive.file</code> : seuls les fichiers
-                    créés par BudgetPilot sont visibles.
+                    Access limited to <code class="font-mono">drive.file</code>: only files
+                    created by BudgetPilot are visible.
                   </p>
                 </div>
                 <div>
                   <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                    Déduplication SHA-256
+                    SHA-256 Deduplication
                   </p>
                   <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                    Import incrémental sûr des exports Fortis avec archivage automatique des CSV
-                    bruts.
+                    Safe incremental import of Fortis exports with automatic archiving of raw CSV
+                    files.
                   </p>
                 </div>
                 <div>
                   <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                    Session persistante
+                    Persistent Session
                   </p>
                   <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                    Refresh token sécurisé en cookie HttpOnly : pas de déconnexion toutes les heures.
+                    Refresh token secured in an HttpOnly cookie: no hourly sign-outs.
                   </p>
                 </div>
               </div>
             </div>
           </div>
         } @else {
-          <!-- Écran Sélection / Création de Projet -->
+          <!-- Project Selection / Creation Screen -->
           <div class="space-y-6">
             <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
@@ -199,10 +199,10 @@ import { DriveProject } from '../../models';
                   Google Drive · Budget_App_Projets/
                 </p>
                 <h1 class="mt-1 text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl">
-                  Vos projets budgétaires
+                  Your Budget Projects
                 </h1>
                 <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                  Sélectionnez un projet existant ou créez-en un nouveau dans votre Drive personnel.
+                  Select an existing project or create a new one in your personal Drive.
                 </p>
               </div>
 
@@ -227,7 +227,7 @@ import { DriveProject } from '../../models';
                       d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"
                     />
                   </svg>
-                  Actualiser
+                  Refresh
                 </button>
                 <button
                   type="button"
@@ -237,24 +237,24 @@ import { DriveProject } from '../../models';
                   <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                   </svg>
-                  Créer un nouveau projet
+                  Create New Project
                 </button>
               </div>
             </div>
 
-            <!-- Formulaire création projet -->
+            <!-- Project creation form -->
             @if (showCreateForm()) {
               <form
                 (ngSubmit)="onCreateProject()"
                 class="rounded-2xl border border-indigo-200 bg-white p-5 shadow-sm dark:border-indigo-900/60 dark:bg-slate-900"
               >
                 <h2 class="text-base font-semibold text-slate-900 dark:text-white">
-                  Nouveau projet Google Drive
+                  New Google Drive Project
                 </h2>
                 <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Créera automatiquement le dossier,
-                  <code class="font-mono">regles.json</code> (avec catégories par défaut),
-                  <code class="font-mono">transactions.json</code> et
+                  Automatically creates the folder,
+                  <code class="font-mono">regles.json</code> (with default categories),
+                  <code class="font-mono">transactions.json</code>, and
                   <code class="font-mono">exports_bruts/</code>.
                 </p>
                 <div class="mt-4 flex flex-col gap-3 sm:flex-row">
@@ -262,7 +262,7 @@ import { DriveProject } from '../../models';
                     type="text"
                     name="projectName"
                     [(ngModel)]="newProjectName"
-                    placeholder="Ex : Budget_2026 ou Compte_Commun"
+                    placeholder="E.g.: Budget_2026 or Joint_Account"
                     required
                     class="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                   />
@@ -273,9 +273,9 @@ import { DriveProject } from '../../models';
                       class="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                     >
                       @if (state.isLoadingProject()) {
-                        Création…
+                        Creating…
                       } @else {
-                        Créer et ouvrir
+                        Create & Open
                       }
                     </button>
                     <button
@@ -283,14 +283,14 @@ import { DriveProject } from '../../models';
                       (click)="showCreateForm.set(false)"
                       class="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                     >
-                      Annuler
+                      Cancel
                     </button>
                   </div>
                 </div>
               </form>
             }
 
-            <!-- Liste des projets -->
+            <!-- Project list -->
             @if (state.isLoadingProjects() || state.isLoadingProject()) {
               <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 @for (n of [1, 2, 3]; track n) {
@@ -315,18 +315,18 @@ import { DriveProject } from '../../models';
                   </svg>
                 </div>
                 <h2 class="mt-4 text-lg font-semibold text-slate-900 dark:text-white">
-                  Aucun projet trouvé dans votre Drive
+                  No projects found in your Drive
                 </h2>
                 <p class="mx-auto mt-1 max-w-md text-sm text-slate-500 dark:text-slate-400">
-                  Créez votre premier projet (par exemple <strong>Budget_2026</strong>) pour
-                  commencer à importer vos relevés BNP Paribas Fortis.
+                  Create your first project (for example <strong>Budget_2026</strong>) to
+                  start importing your BNP Paribas Fortis statements.
                 </p>
                 <button
                   type="button"
                   (click)="showCreateForm.set(true)"
                   class="mt-6 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
                 >
-                  Créer mon premier projet
+                  Create my first project
                 </button>
               </div>
             } @else {
@@ -366,7 +366,7 @@ import { DriveProject } from '../../models';
                       </h3>
                       @if (project.modifiedTime) {
                         <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                          Modifié le {{ project.modifiedTime | date: 'dd/MM/yyyy à HH:mm' }}
+                          Modified on {{ project.modifiedTime | date: 'dd/MM/yyyy HH:mm' }}
                         </p>
                       }
                     </div>
@@ -410,7 +410,7 @@ export class AuthProjectsComponent implements OnInit {
     try {
       await this.state.loadProjects();
     } catch {
-      // Déjà géré par toast/syncError
+      // Already handled by toast/syncError
     }
   }
 
@@ -422,7 +422,7 @@ export class AuthProjectsComponent implements OnInit {
       this.showCreateForm.set(false);
       await this.router.navigate(['/dashboard']);
     } catch {
-      // Déjà géré par toast
+      // Already handled by toast
     }
   }
 
@@ -431,7 +431,7 @@ export class AuthProjectsComponent implements OnInit {
       await this.state.selectProject(project);
       await this.router.navigate(['/dashboard']);
     } catch {
-      // Déjà géré par toast
+      // Already handled by toast
     }
   }
 

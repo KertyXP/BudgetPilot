@@ -22,7 +22,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     res.status(500).json({
       error: 'SERVER_MISCONFIGURED',
       message:
-        'GOOGLE_CLIENT_ID et GOOGLE_CLIENT_SECRET doivent être configurés dans les variables d’environnement.',
+        'GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be configured in environment variables.',
     });
     return;
   }
@@ -34,7 +34,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
   const code = typeof body.code === 'string' ? body.code.trim() : '';
   if (!code) {
-    res.status(400).json({ error: 'MISSING_CODE', message: 'Code d’autorisation manquant.' });
+    res.status(400).json({ error: 'MISSING_CODE', message: 'Missing authorization code.' });
     return;
   }
 
@@ -58,7 +58,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     if (!tokenRes.ok || !data.access_token) {
       res.status(401).json({
         error: data.error ?? 'TOKEN_EXCHANGE_FAILED',
-        message: data.error_description ?? 'Échec de l’échange du code OAuth auprès de Google.',
+        message: data.error_description ?? 'Failed to exchange OAuth code with Google.',
       });
       return;
     }
@@ -68,7 +68,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       res.status(403).json({
         error: 'MISSING_DRIVE_SCOPE',
         message:
-          'Accès Google Drive non accordé. Reconnectez-vous et cochez la case autorisant BudgetPilot à gérer ses fichiers Google Drive.',
+          'Google Drive access was not granted. Please sign in again and check the box allowing BudgetPilot to manage its Google Drive files.',
       });
       return;
     }
@@ -88,7 +88,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       has_refresh_token: Boolean(refreshTokenToStore),
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Erreur interne';
+    const message = err instanceof Error ? err.message : 'Internal error';
     res.status(500).json({ error: 'INTERNAL_ERROR', message });
   }
 }

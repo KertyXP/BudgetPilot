@@ -9,7 +9,7 @@ import Chart, { type ChartDataset } from 'chart.js/auto';
 export class DashboardMonthlyChartCardComponent implements OnDestroy {
   readonly title = input.required<string>();
   readonly subtitle = input.required<string>();
-  readonly emptyMessage = input<string>('Aucune donnée mensuelle sur cette période.');
+  readonly emptyMessage = input<string>('No monthly data in this period.');
   readonly labels = input.required<string[]>();
   readonly datasets = input.required<ChartDataset<'bar' | 'line', number[]>[]>();
   readonly stacked = input<boolean>(true);
@@ -56,7 +56,7 @@ export class DashboardMonthlyChartCardComponent implements OnDestroy {
               stacked,
               ticks: {
                 color: textColor,
-                callback: (val: string | number) => `${val} €`,
+                callback: (val: string | number) => `€${val}`,
               },
               grid: { color: gridColor },
             },
@@ -73,7 +73,7 @@ export class DashboardMonthlyChartCardComponent implements OnDestroy {
             },
             tooltip: {
               callbacks: {
-                label: (ctx) => ` ${ctx.dataset.label}: ${Number(ctx.raw ?? 0).toFixed(2)} €`,
+                label: (ctx) => ` ${ctx.dataset.label}: €${Number(ctx.raw ?? 0).toFixed(2)}`,
               },
             },
           },

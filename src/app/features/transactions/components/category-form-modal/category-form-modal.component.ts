@@ -66,9 +66,9 @@ export class CategoryFormModalComponent implements OnInit {
   }
 
   modalTitle(): string {
-    if (this.editingCategory()) return 'Modifier la catégorie';
-    if (this.parentId) return 'Nouvelle sous-catégorie';
-    return 'Nouvelle catégorie';
+    if (this.editingCategory()) return 'Edit Category';
+    if (this.parentId) return 'New Subcategory';
+    return 'New Category';
   }
 
   onParentChanged(newParentId: string): void {

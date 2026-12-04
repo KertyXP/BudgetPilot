@@ -1,33 +1,33 @@
 export interface Transaction {
-  /** Identifiant unique déterministe (basé sur numéro de séquence Fortis ou hash SHA-256) */
+  /** Deterministic unique identifier (based on Fortis sequence number or SHA-256 hash) */
   id: string;
-  /** Numéro de séquence bancaire BNP Paribas Fortis si disponible */
+  /** BNP Paribas Fortis bank sequence number if available */
   sequenceNumber?: string;
-  /** Date d'exécution au format ISO YYYY-MM-DD */
+  /** Execution date in ISO YYYY-MM-DD format */
   date: string;
-  /** Montant signé (négatif = dépense, positif = revenu) */
+  /** Signed amount (negative = expense, positive = income) */
   amount: number;
-  /** Code devise ISO (ex: EUR) */
+  /** ISO currency code (e.g., EUR) */
   currency: string;
-  /** IBAN normalisé du compte bancaire propre (colonne "Numéro de compte" Fortis) */
+  /** Normalized IBAN of own bank account (Fortis "Numéro de compte" column) */
   accountIban?: string;
-  /** IBAN normalisé de la contrepartie (sans espaces, majuscules) */
+  /** Normalized counterparty IBAN (no spaces, uppercase) */
   counterpartyIban?: string;
-  /** Nom de la contrepartie issu de l'extrait bancaire */
+  /** Counterparty name from bank statement */
   counterpartyName: string;
-  /** Communication bancaire explicite (si présente dans le CSV) */
+  /** Explicit bank communication (if present in CSV) */
   communication?: string;
-  /** Communication / libellé complet de l'opération */
+  /** Full transaction communication / details */
   details: string;
-  /** ID de la catégorie résolue ou forcée manuellement (niveau 1 ou niveau 2) */
+  /** Resolved or manually overridden category ID (level 1 or level 2) */
   categoryId?: string;
-  /** Nom propre du commerçant résolu par le moteur de règles */
+  /** Clean merchant name resolved by the rules engine */
   merchantName?: string;
-  /** Vrai si la catégorie a été forcée manuellement sur cette transaction isolée */
+  /** True if the category was manually overridden on this single transaction */
   manualOverride?: boolean;
-  /** Vrai si la transaction est marquée comme transaction intercompte par une règle source/destination ou mot-clé */
+  /** True if the transaction is marked as an inter-account transfer by a source/destination or keyword rule */
   ignoredTransfer?: boolean;
-  /** ID Google Drive du fichier CSV archivé dans exports_bruts/ d'où provient la transaction */
+  /** Google Drive ID of the archived CSV file in exports_bruts/ where the transaction originated */
   sourceFileId?: string;
 }
 
@@ -38,8 +38,8 @@ export interface TransactionsFile {
 }
 
 /**
- * Trie les transactions de manière déterministe par date décroissante (tous comptes/CSV fusionnés),
- * puis par numéro de séquence décroissant et ID.
+ * Deterministically sorts transactions by descending date (across all merged accounts/CSVs),
+ * then by descending sequence number and ID.
  */
 export function compareTransactionsByDateDesc(a: Transaction, b: Transaction): number {
   const byDate = b.date.localeCompare(a.date);

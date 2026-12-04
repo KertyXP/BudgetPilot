@@ -60,7 +60,7 @@ export function getEnvConfig(): {
   let clientSecret = process.env['GOOGLE_CLIENT_SECRET']?.trim() ?? '';
   let redirectUri = process.env['GOOGLE_REDIRECT_URI']?.trim() ?? '';
 
-  // Fallback local dev (si vercel dev n'a pas injecté .env.local dans le worker de fonction)
+  // Local dev fallback (if vercel dev didn't inject .env.local into the function worker)
   if (!clientId || !clientSecret) {
     const localEnv = readLocalEnvFallback();
     if (!clientId) clientId = localEnv['GOOGLE_CLIENT_ID'] ?? '';
@@ -97,7 +97,7 @@ export function parseCookies(req: VercelRequest): Record<string, string> {
 }
 
 export function setRefreshTokenCookie(res: VercelResponse, refreshToken: string): void {
-  // 180 jours (Google peut révoquer avant si inutilisé, mais permet une session durable)
+  // 180 days (Google may revoke earlier if unused, but allows a persistent session)
   const maxAgeSeconds = 60 * 60 * 24 * 180;
   const cookie = [
     `${REFRESH_COOKIE_NAME}=${encodeURIComponent(refreshToken)}`,

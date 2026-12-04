@@ -49,7 +49,7 @@ describe('CategorizationEngineService', () => {
     };
   });
 
-  it('respecte l’ordre de priorité : manualOverride > IBAN > mots-clés/regex > non catégorisé', () => {
+  it('respects priority order: manualOverride > IBAN > keywords/regex > uncategorized', () => {
     const manualTx: Transaction = {
       id: '1',
       date: '2026-03-01',
@@ -111,7 +111,7 @@ describe('CategorizationEngineService', () => {
     expect(service.categorizeTransaction(unknownTx, rules).categoryId).toBe(UNCATEGORIZED_ID);
   });
 
-  it('regroupe les transactions non catégorisées pour Pareto et trie par montant absolu décroissant', () => {
+  it('groups uncategorized transactions for Pareto and sorts by descending absolute amount', () => {
     const txs: Transaction[] = [
       {
         id: 'a',
@@ -154,7 +154,7 @@ describe('CategorizationEngineService', () => {
     expect(groups[1].totalAbsAmount).toBe(20);
   });
 
-  it('gère les catégories multi-niveaux (arbre récursif, parent racine, chemin complet, descendants et protection cycles)', () => {
+  it('handles multi-level categories (recursive tree, root parent, full path, descendants, and cycle protection)', () => {
     const categories = [
       ...rules.categories,
       {
@@ -171,7 +171,7 @@ describe('CategorizationEngineService', () => {
       },
       {
         id: 'epargne-compte',
-        name: 'Compte épargne',
+        name: 'Savings Account',
         color: '#8b5cf6',
         parentId: 'epargne',
       },
@@ -185,17 +185,17 @@ describe('CategorizationEngineService', () => {
     const fraisFixesNode = tree.find((n) => n.category.id === 'frais-fixes');
     expect(fraisFixesNode).toBeDefined();
     expect(fraisFixesNode!.children.map((c) => c.category.name)).toEqual([
-      'Crédit habitation',
-      'Abonnements',
-      'Assurances',
-      'Énergie et eau',
-      'Autre',
+      'Mortgage & Housing',
+      'Subscriptions',
+      'Insurance',
+      'Energy & Water',
+      'Other',
     ]);
 
     const alimNode = tree.find((n) => n.category.id === 'alimentation-boissons');
     expect(alimNode?.children.map((c) => c.category.name)).toEqual([
-      'Courses',
-      'Café & snack',
+      'Groceries',
+      'Coffee & Snacks',
       'Restaurants',
     ]);
 
@@ -209,16 +209,16 @@ describe('CategorizationEngineService', () => {
     const diversNode = tree.find((n) => n.category.id === 'divers');
     expect(diversNode?.children.length).toBe(0);
 
-    // Remontée jusqu'à la racine et chemin complet sur 4 niveaux
+    // Traverse up to root and full 4-level path
     expect(getLevel1Category('alimentation-restaurants-fastfood-burgers', catMap)?.id).toBe(
       'alimentation-boissons',
     );
     expect(getCategoryFullLabel('alimentation-restaurants-fastfood-burgers', catMap)).toBe(
-      'Alimentation et boissons › Restaurants › Fast-food › Burgers',
+      'Food & Drinks › Restaurants › Fast-food › Burgers',
     );
-    expect(getCategoryFullLabel('divers', catMap)).toBe('Divers');
+    expect(getCategoryFullLabel('divers', catMap)).toBe('Miscellaneous');
 
-    // Descendants récursifs
+    // Recursive descendants
     const alimDescendants = getCategoryAndDescendantIds('alimentation-boissons', categories);
     expect(alimDescendants.has('alimentation-boissons')).toBe(true);
     expect(alimDescendants.has('alimentation-restaurants')).toBe(true);
@@ -226,19 +226,19 @@ describe('CategorizationEngineService', () => {
     expect(alimDescendants.has('alimentation-restaurants-fastfood-burgers')).toBe(true);
     expect(alimDescendants.has('frais-fixes')).toBe(false);
 
-    // Transfert interne hérité sur toute la chaîne d'ancêtres
+    // Internal transfer flag inherited along ancestor chain
     expect(isInternalTransferCategory('epargne-compte', catMap)).toBe(true);
 
-    // Aplatissement préfixe pour les <select>
+    // Pre-order flattening for <select> elements
     const flat = flattenCategoryTree(tree);
     const burgerOpt = flat.find((o) => o.category.id === 'alimentation-restaurants-fastfood-burgers');
     expect(burgerOpt?.depth).toBe(3);
     expect(burgerOpt?.fullLabel).toBe(
-      'Alimentation et boissons › Restaurants › Fast-food › Burgers',
+      'Food & Drinks › Restaurants › Fast-food › Burgers',
     );
   });
 
-  it('ignore les transferts correspondant aux règles source / destination (directionnel, bidirectionnel et wildcard) et les exclut de Pareto', () => {
+  it('ignores transfers matching source / destination rules (directional, bidirectional, wildcard) and excludes them from Pareto', () => {
     rules.ignoredTransferRules = [
       {
         id: 'ign_1',
@@ -319,13 +319,13 @@ describe('CategorizationEngineService', () => {
     expect(categorized[2].ignoredTransfer).toBe(false);
     expect(categorized[3].ignoredTransfer).toBe(false);
 
-    // Les transferts ignorés ne sont pas comptés comme non catégorisés ni dans Pareto
+    // Ignored transfers are not counted as uncategorized or in Pareto
     expect(service.isUncategorized(categorized[0])).toBe(false);
     const groups = service.buildParetoGroups(categorized, rules);
     expect(groups.map((g) => g.iban)).toEqual(['BE88000033334444', 'BE77000055556666']);
   });
 
-  it('ne masque pas les opérations normales d’un second compte quand une règle de transfert ignoré n’a qu’une seule extrémité', () => {
+  it('does not hide normal transactions on a second account when an ignored transfer rule has only one endpoint', () => {
     rules.ignoredTransferRules = [
       {
         id: 'ign_single',
@@ -386,7 +386,7 @@ describe('CategorizationEngineService', () => {
     expect(groups.some((g) => g.displayLabel === 'THAI CAFE NAMUR')).toBe(true);
   });
 
-  it('catégorise correctement les paiements carte sans IBAN (codes postaux, accents, motifs Pareto)', () => {
+  it('correctly categorizes card payments without IBAN (postal codes, accents, Pareto patterns)', () => {
     const txs: Transaction[] = [
       {
         id: 'card_1',
@@ -473,7 +473,7 @@ describe('CategorizationEngineService', () => {
     expect(service.buildParetoGroups(recat, updatedRules).length).toBe(0);
   });
 
-  it('formate lisiblement l’aperçu bancaire (date, communication, canal et reste pertinent sans bruit Fortis)', () => {
+  it('formats bank preview readably (date, communication, channel, and relevant details without Fortis noise)', () => {
     expect(formatIsoDateFr('2026-11-25')).toBe('25/11/2026');
 
     const wireTx: Transaction = {
@@ -487,7 +487,7 @@ describe('CategorizationEngineService', () => {
     };
     const wirePreview = parseTransactionPreview(wireTx, 'ERAL SRL');
     expect(wirePreview.communication).toBe('Marchal Noemie et Manon mercredi 13h50');
-    expect(wirePreview.channel).toBe('Virement · Mobile Banking');
+    expect(wirePreview.channel).toBe('Bank Transfer · Mobile Banking');
     expect(wirePreview.extra).toBe('');
 
     const cardTx: Transaction = {
@@ -515,10 +515,10 @@ describe('CategorizationEngineService', () => {
     };
     const domPreview = parseTransactionPreview(domTx, 'PayPal Europe S.a.r.l. et Cie S.C.A');
     expect(domPreview.communication).toBe('1054626875109/PAYPAL');
-    expect(domPreview.channel).toBe('Domiciliation');
+    expect(domPreview.channel).toBe('Direct Debit');
   });
 
-  it('génère un lot dédupliqué de propositions de règles IBAN et mots-clés depuis des transactions sélectionnées', () => {
+  it('generates a deduplicated batch of IBAN and keyword rule drafts from selected transactions', () => {
     const selected: Transaction[] = [
       {
         id: 'p1',
@@ -587,7 +587,7 @@ describe('CategorizationEngineService', () => {
     expect(kwDrafts[0].selectedTxCount).toBe(1);
   });
 
-  it('consolide plusieurs IBAN via ibanGroups : unifie merchantName, hérite de la catégorie d’un IBAN frère et fusionne dans la vue groupée', () => {
+  it('consolidates multiple IBANs via ibanGroups: unifies merchantName, inherits sibling IBAN category, and merges in grouped view', () => {
     const groupedRules: RulesConfig = {
       ...rules,
       ibanRules: {
@@ -660,7 +660,7 @@ describe('CategorizationEngineService', () => {
     expect(drafts.every((d) => d.ruleType === 'iban' && d.merchant === 'Pizzeria Mario')).toBe(true);
   });
 
-  it('ignore les opérations correspondant à une règle d’exclusion par mot-clé ou regex', () => {
+  it('ignores transactions matching a keyword or regex exclusion rule', () => {
     rules.ignoredTransferRules = [
       {
         id: 'ign_kw',

@@ -25,7 +25,7 @@
         } @else if (card.format === 'currency') {
           {{ card.prefix ?? '' }}{{ card.value | currency: 'EUR' : 'symbol' : '1.2-2' }}
         } @else if (card.format === 'percent') {
-          {{ card.value | number: card.digitsInfo ?? '1.0-1' }} %
+          {{ card.value | number: card.digitsInfo ?? '1.0-1' }}%
         } @else {
           {{ card.value }}
         }
@@ -33,7 +33,7 @@
 
       @if (card.secondaryCurrency) {
         <p class="mt-1 text-[11px] tabular-nums text-slate-400">
-          {{ card.secondaryCurrency.label }} : {{ card.secondaryCurrency.prefix ?? ''
+          {{ card.secondaryCurrency.label }}: {{ card.secondaryCurrency.prefix ?? ''
           }}{{ card.secondaryCurrency.amount | currency: 'EUR' : 'symbol' : '1.2-2' }}
         </p>
       } @else if (card.secondaryText) {

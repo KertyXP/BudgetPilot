@@ -2,9 +2,9 @@ import { Category, UNCATEGORIZED_ID } from './rules.model';
 
 export interface CategoryTreeNode {
   category: Category;
-  /** Alias rétro-compatible vers `category` */
+  /** Backward-compatible alias for `category` */
   parent: Category;
-  /** Profondeur dans l'arbre (0 = racine, 1 = sous-catégorie, 2 = sous-sous-catégorie, etc.) */
+  /** Depth in the tree (0 = root, 1 = subcategory, 2 = sub-subcategory, etc.) */
   depth: number;
   children: CategoryTreeNode[];
 }
@@ -13,15 +13,15 @@ export interface FlatCategoryOption {
   category: Category;
   depth: number;
   hasChildren: boolean;
-  /** Libellé indenté adapté aux menus déroulants <select> */
+  /** Indented label suitable for <select> dropdowns */
   indentedLabel: string;
-  /** Chemin hiérarchique complet (ex : "Alimentation › Restaurants › Fast-food") */
+  /** Full hierarchical path (e.g., "Food & Drinks › Restaurants › Fast food") */
   fullLabel: string;
 }
 
 /**
- * Construit un arbre récursif de catégories à profondeur arbitraire.
- * Les catégories orphelines (parent inexistant) ou prises dans un cycle sont promues en racines par sécurité.
+ * Builds a recursive category tree of arbitrary depth.
+ * Orphan categories (missing parent) or categories in a cycle are promoted to roots for safety.
  */
 export function buildCategoryTree(categories: Category[]): CategoryTreeNode[] {
   const byId = new Map<string, Category>();
@@ -29,7 +29,7 @@ export function buildCategoryTree(categories: Category[]): CategoryTreeNode[] {
     byId.set(cat.id, cat);
   }
 
-  // Détecte les cycles ou parents invalides pour garantir qu'aucune catégorie ne disparaisse
+  // Detect cycles or invalid parents to ensure no category disappears
   const validParentById = new Map<string, string | undefined>();
   for (const cat of categories) {
     let validParent: string | undefined =
@@ -95,8 +95,8 @@ export function buildCategoryTree(categories: Category[]): CategoryTreeNode[] {
 }
 
 /**
- * Aplatit un arbre de catégories en ordre préfixe pour alimenter les menus déroulants <select>
- * quel que soit le nombre de niveaux d'imbrication.
+ * Flattens a category tree in pre-order to populate <select> dropdowns
+ * regardless of nesting depth.
  */
 export function flattenCategoryTree(nodes: CategoryTreeNode[]): FlatCategoryOption[] {
   const result: FlatCategoryOption[] = [];
@@ -125,8 +125,8 @@ export function flattenCategoryTree(nodes: CategoryTreeNode[]): FlatCategoryOpti
 }
 
 /**
- * Retourne la catégorie racine (niveau 1) correspondant à `categoryId`
- * en remontant toute la chaîne des parents (protégé contre les cycles).
+ * Returns the root (level-1) category for `categoryId`
+ * by walking up the parent chain (cycle-safe).
  */
 export function getLevel1Category(
   categoryId: string | undefined,
@@ -147,12 +147,12 @@ export function getLevel1Category(
 }
 
 /**
- * Retourne le chemin complet d'une catégorie (ex: "Alimentation › Restaurants › Fast-food").
+ * Returns the full path of a category (e.g., "Food & Drinks › Restaurants › Fast food").
  */
 export function getCategoryFullLabel(
   categoryId: string | undefined,
   catMap: Map<string, Category>,
-  fallback = 'Non catégorisé',
+  fallback = 'Uncategorized',
 ): string {
   if (!categoryId || categoryId === UNCATEGORIZED_ID) return fallback;
   let curr = catMap.get(categoryId);
@@ -172,7 +172,7 @@ export function getCategoryFullLabel(
 }
 
 /**
- * Retourne la couleur d'une catégorie (ou celle de son premier ancêtre coloré en secours).
+ * Returns a category's color (or the first colored ancestor's color as fallback).
  */
 export function getCategoryEffectiveColor(
   categoryId: string | undefined,
@@ -192,7 +192,7 @@ export function getCategoryEffectiveColor(
 }
 
 /**
- * Retourne l'ensemble des IDs correspondant à une catégorie et TOUS ses descendants récursifs.
+ * Returns the set of IDs corresponding to a category and ALL of its recursive descendants.
  */
 export function getCategoryAndDescendantIds(
   categoryId: string,
@@ -223,7 +223,7 @@ export function getCategoryAndDescendantIds(
 }
 
 /**
- * Retourne la liste des IDs ancêtres d'une catégorie (du parent direct jusqu'à la racine).
+ * Returns the list of ancestor IDs of a category (from direct parent up to root).
  */
 export function getCategoryAncestorIds(
   categoryId: string | undefined,
@@ -245,7 +245,7 @@ export function getCategoryAncestorIds(
 }
 
 /**
- * Vrai si la catégorie ou l'un de ses ancêtres est marqué comme transfert interne.
+ * True if the category or any of its ancestors is marked as an internal transfer.
  */
 export function isInternalTransferCategory(
   categoryId: string | undefined,

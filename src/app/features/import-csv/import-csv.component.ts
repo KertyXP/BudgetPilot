@@ -33,15 +33,15 @@ interface FilePreviewModalState {
   template: `
     <div class="space-y-6">
       <div>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Import CSV BNP Paribas Fortis</h1>
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-white">BNP Paribas Fortis CSV Import</h1>
         <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Déposez un ou plusieurs exports CSV (séparateur <code class="font-mono">;</code>, UTF-8 ou
-          ISO-8859-1). Les doublons sont automatiquement détectés par compte et numéro de séquence,
-          puis chaque fichier brut est archivé dans <code class="font-mono">exports_bruts/</code>.
+          Drop one or more CSV exports (<code class="font-mono">;</code> delimiter, UTF-8 or
+          ISO-8859-1). Duplicates are automatically detected by account and sequence number,
+          and each raw file is archived in <code class="font-mono">exports_bruts/</code>.
         </p>
       </div>
 
-      <!-- Zone Drag & Drop -->
+      <!-- Drag & Drop Zone -->
       <div
         (dragover)="onDragOver($event)"
         (dragleave)="isDragging.set(false)"
@@ -66,16 +66,16 @@ interface FilePreviewModalState {
         </div>
 
         <h2 class="mt-4 text-base font-semibold text-slate-900 dark:text-white">
-          Glissez-déposez vos fichiers CSV ici
+          Drag and drop your CSV files here
         </h2>
         <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Formats supportés : exports BNP Paribas Fortis Belgique (FR / NL / EN)
+          Supported formats: BNP Paribas Fortis Belgium exports (FR / NL / EN)
         </p>
 
         <label
           class="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500"
         >
-          Choisir des fichiers CSV
+          Choose CSV files
           <input
             type="file"
             accept=".csv,text/csv"
@@ -86,19 +86,19 @@ interface FilePreviewModalState {
         </label>
       </div>
 
-      <!-- Résultat après validation -->
+      <!-- Result after confirmation -->
       @if (lastImportSummary(); as summary) {
         <div
           class="flex flex-col gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-5 dark:border-emerald-800/60 dark:bg-emerald-950/40 sm:flex-row sm:items-center sm:justify-between"
         >
           <div>
             <p class="text-sm font-semibold text-emerald-900 dark:text-emerald-200">
-              Import synchronisé sur Google Drive
+              Import synced to Google Drive
             </p>
             <p class="mt-0.5 text-sm text-emerald-800 dark:text-emerald-300">
-              <strong>{{ summary.imported }}</strong> nouvelle(s) transaction(s) importée(s),
-              <strong>{{ summary.duplicates }}</strong> doublon(s) ignoré(s)@if (summary.enriched) {,
-              <strong>{{ summary.enriched }}</strong> transaction(s) enrichie(s) (compte / fichier)}.
+              <strong>{{ summary.imported }}</strong> new transaction(s) imported,
+              <strong>{{ summary.duplicates }}</strong> duplicate(s) skipped@if (summary.enriched) {,
+              <strong>{{ summary.enriched }}</strong> transaction(s) enriched (account / file)}.
             </p>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -107,19 +107,19 @@ interface FilePreviewModalState {
               [queryParams]="{ category: 'uncategorized' }"
               class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
             >
-              Catégoriser ({{ state.uncategorizedCount() }})
+              Categorize ({{ state.uncategorizedCount() }})
             </a>
             <a
               routerLink="/dashboard"
               class="rounded-xl border border-emerald-300 bg-white px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-700 dark:bg-slate-900 dark:text-emerald-200"
             >
-              Voir le tableau de bord
+              View Dashboard
             </a>
           </div>
         </div>
       }
 
-      <!-- Prévisualisation avant validation -->
+      <!-- Preview before confirmation -->
       @if (parsedResults().length > 0) {
         <div
           class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
@@ -127,16 +127,16 @@ interface FilePreviewModalState {
           <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 class="text-lg font-semibold text-slate-900 dark:text-white">
-                Prévisualisation avant import
+                Pre-Import Preview
               </h2>
               <p class="text-xs text-slate-500 dark:text-slate-400">
-                {{ parsedResults().length }} fichier(s) analysé(s) ·
+                {{ parsedResults().length }} file(s) analyzed ·
                 <strong class="text-emerald-600 dark:text-emerald-400">
-                  {{ totalNewTransactions().length }} nouvelle(s)
+                  {{ totalNewTransactions().length }} new
                 </strong>
                 ·
                 <strong class="text-amber-600 dark:text-amber-400">
-                  {{ totalDuplicates() }} doublon(s) ignoré(s)
+                  {{ totalDuplicates() }} duplicate(s) skipped
                 </strong>
               </p>
             </div>
@@ -147,7 +147,7 @@ interface FilePreviewModalState {
                 (click)="clearPreview()"
                 class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
               >
-                Annuler
+                Cancel
               </button>
               <button
                 type="button"
@@ -160,17 +160,17 @@ interface FilePreviewModalState {
               >
                 @if (state.isSaving()) {
                   <span class="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
-                  Sauvegarde sur Drive…
+                  Saving to Drive…
                 } @else if (totalNewTransactions().length === 0) {
-                  Mettre à jour les métadonnées
+                  Update metadata
                 } @else {
-                  Importer {{ totalNewTransactions().length }} transaction(s)
+                  Import {{ totalNewTransactions().length }} transaction(s)
                 }
               </button>
             </div>
           </div>
 
-          <!-- Détail par fichier -->
+          <!-- Per-file details -->
           <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
             @for (res of parsedResults(); track res.fileName) {
               <div class="rounded-xl border border-slate-200 p-3.5 text-xs dark:border-slate-800">
@@ -182,14 +182,14 @@ interface FilePreviewModalState {
                     <button
                       type="button"
                       (click)="openLocalPreview(res)"
-                      title="Voir le contenu du fichier"
+                      title="View file contents"
                       class="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                     >
                       <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
                         <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                       </svg>
-                      Voir
+                      View
                     </button>
                     <span
                       class="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300"
@@ -200,16 +200,16 @@ interface FilePreviewModalState {
                 </div>
                 <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <div class="flex flex-wrap gap-3 text-slate-600 dark:text-slate-400">
-                    <span>Lues : {{ res.parsedTransactions.length }}</span>
+                    <span>Read: {{ res.parsedTransactions.length }}</span>
                     <span class="font-medium text-emerald-600 dark:text-emerald-400">
-                      Nouvelles : {{ res.newTransactions.length }}
+                      New: {{ res.newTransactions.length }}
                     </span>
                     <span class="font-medium text-amber-600 dark:text-amber-400">
-                      Doublons : {{ res.duplicateCount }}
+                      Duplicates: {{ res.duplicateCount }}
                     </span>
                   </div>
 
-                  <!-- Sélecteur de tag avant import -->
+                  <!-- Pre-import tag selector -->
                   @if (state.fileTags().length > 0) {
                     <div class="flex items-center gap-1.5">
                       @if (getPendingTag(res.fileName); as pendingTag) {
@@ -221,10 +221,10 @@ interface FilePreviewModalState {
                       <select
                         [ngModel]="pendingFileTags()[res.fileName] ?? ''"
                         (ngModelChange)="setPendingFileTag(res.fileName, $event)"
-                        aria-label="Tag du fichier"
+                        aria-label="File tag"
                         class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
                       >
-                        <option value="">Sans tag</option>
+                        <option value="">No tag</option>
                         @for (tag of state.fileTags(); track tag.id) {
                           <option [value]="tag.id">{{ tag.name }}</option>
                         }
@@ -243,16 +243,16 @@ interface FilePreviewModalState {
             }
           </div>
 
-          <!-- Table d'aperçu des nouvelles transactions -->
+          <!-- Preview table of new transactions -->
           @if (previewTransactions().length > 0) {
             <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
               <table class="min-w-full divide-y divide-slate-200 text-left text-xs dark:divide-slate-800">
                 <thead class="bg-slate-50 text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
                   <tr>
                     <th class="px-3 py-2.5 font-semibold">Date</th>
-                    <th class="px-3 py-2.5 font-semibold">Contrepartie / Commerçant</th>
-                    <th class="px-3 py-2.5 font-semibold">Catégorie prévue</th>
-                    <th class="px-3 py-2.5 text-right font-semibold">Montant</th>
+                    <th class="px-3 py-2.5 font-semibold">Counterparty / Merchant</th>
+                    <th class="px-3 py-2.5 font-semibold">Expected Category</th>
+                    <th class="px-3 py-2.5 text-right font-semibold">Amount</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
@@ -274,7 +274,7 @@ interface FilePreviewModalState {
                           <span
                             class="inline-flex rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-950/70 dark:text-sky-300"
                           >
-                            Intercompte
+                            Inter-account
                           </span>
                         } @else if (categoryOf(tx.categoryId); as cat) {
                           <span
@@ -292,7 +292,7 @@ interface FilePreviewModalState {
                           <span
                             class="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300"
                           >
-                            Non catégorisé
+                            Uncategorized
                           </span>
                         }
                       </td>
@@ -312,7 +312,7 @@ interface FilePreviewModalState {
               </table>
               @if (previewTransactions().length > 40) {
                 <div class="bg-slate-50 px-3 py-2 text-center text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
-                  Affichage limité aux 40 premières nouvelles transactions sur
+                  Showing first 40 new transactions out of
                   {{ previewTransactions().length }}.
                 </div>
               }
@@ -321,16 +321,16 @@ interface FilePreviewModalState {
         </div>
       }
 
-      <!-- Historique des archives exports_bruts/ + catégorisation par tags -->
+      <!-- Archive history in exports_bruts/ + tag categorization -->
       <div class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 class="text-base font-semibold text-slate-900 dark:text-white">
-              Archives CSV dans <code class="font-mono text-xs">exports_bruts/</code>
+              CSV Archives in <code class="font-mono text-xs">exports_bruts/</code>
             </h2>
             <p class="text-xs text-slate-500 dark:text-slate-400">
-              Fichiers bruts conservés sur votre Google Drive — catégorisez-les par tag et consultez
-              leur contenu en un clic.
+              Raw files stored on your Google Drive — organize them with tags and inspect
+              their contents in one click.
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -339,13 +339,13 @@ interface FilePreviewModalState {
                 type="button"
                 (click)="syncAllArchives()"
                 [disabled]="state.isSaving() || isSyncingArchives()"
-                title="Reconstruire proprement les transactions, comptes et tags depuis toutes les archives CSV (supprime les doublons corrompus et importe les opérations manquantes)"
+                title="Cleanly rebuild transactions, accounts, and tags from all CSV archives (removes corrupted duplicates and imports missing transactions)"
                 class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-950"
               >
                 @if (isSyncingArchives()) {
-                  Réparation en cours…
+                  Repairing…
                 } @else {
-                  Réparer & synchroniser
+                  Repair & Sync
                 }
               </button>
             }
@@ -357,19 +357,19 @@ interface FilePreviewModalState {
               <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
               </svg>
-              Nouveau tag
+              New Tag
             </button>
             <button
               type="button"
               (click)="loadRawArchives()"
               class="rounded-lg px-2.5 py-1.5 text-xs font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/40"
             >
-              Actualiser
+              Refresh
             </button>
           </div>
         </div>
 
-        <!-- Bannière d'alerte : doublons corrompus ou anciennes transactions sans lien compte/fichier -->
+        <!-- Warning banner: corrupted duplicates or legacy transactions without account/file link -->
         @if ((state.legacyMetadataMissingCount() > 0 || state.suspectedDuplicateCount() > 0) && rawArchives().length > 0) {
           <div
             class="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs dark:border-amber-900/60 dark:bg-amber-950/30 sm:flex-row sm:items-center sm:justify-between"
@@ -377,19 +377,19 @@ interface FilePreviewModalState {
             <div class="text-amber-900 dark:text-amber-200">
               <p class="font-semibold">
                 @if (state.suspectedDuplicateCount() > 0) {
-                  {{ state.suspectedDuplicateCount() }} doublon(s) corrompu(s) détecté(s)
+                  {{ state.suspectedDuplicateCount() }} corrupted duplicate(s) detected
                 }
                 @if (state.suspectedDuplicateCount() > 0 && state.legacyMetadataMissingCount() > 0) {
                   ·
                 }
                 @if (state.legacyMetadataMissingCount() > 0) {
-                  {{ state.legacyMetadataMissingCount() }} transaction(s) sans lien compte / fichier
+                  {{ state.legacyMetadataMissingCount() }} transaction(s) missing account / file link
                 }
               </p>
               <p class="mt-0.5 text-amber-800/90 dark:text-amber-300/90">
-                Cliquez sur <strong>Réparer & synchroniser</strong> pour reconstruire proprement les
-                transactions depuis vos archives CSV (supprime les doublons corrompus, importe les
-                opérations manquantes comme les salaires, corrige les tags et conserve vos catégories manuelles).
+                Click <strong>Repair & Sync</strong> to cleanly rebuild transactions from your CSV
+                archives (removes corrupted duplicates, imports missing transactions such as salaries,
+                fixes tags, and preserves your manual categories).
               </p>
             </div>
             <button
@@ -399,15 +399,15 @@ interface FilePreviewModalState {
               class="shrink-0 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
             >
               @if (isSyncingArchives()) {
-                Réparation…
+                Repairing…
               } @else {
-                Réparer & synchroniser
+                Repair & Sync
               }
             </button>
           </div>
         }
 
-        <!-- Formulaire rapide de création de tag -->
+        <!-- Quick tag creation form -->
         @if (showTagCreator()) {
           <form
             (ngSubmit)="createTag()"
@@ -417,7 +417,7 @@ interface FilePreviewModalState {
               type="text"
               [(ngModel)]="newTagName"
               name="newTagName"
-              placeholder="Nom du tag (ex : Compte commun, Compte perso…)"
+              placeholder="Tag name (e.g., Joint Account, Personal Account…)"
               maxlength="40"
               class="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
             />
@@ -438,7 +438,7 @@ interface FilePreviewModalState {
                 type="color"
                 [(ngModel)]="newTagColor"
                 name="newTagColor"
-                title="Couleur personnalisée"
+                title="Custom color"
                 class="h-6 w-6 cursor-pointer rounded border-0 bg-transparent p-0"
               />
             </div>
@@ -449,20 +449,20 @@ interface FilePreviewModalState {
                 [disabled]="!newTagName.trim() || state.isSaving()"
                 class="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
               >
-                Ajouter
+                Add
               </button>
               <button
                 type="button"
                 (click)="showTagCreator.set(false)"
                 class="rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
               >
-                Fermer
+                Close
               </button>
             </div>
           </form>
         }
 
-        <!-- Barre de filtres & gestion des tags -->
+        <!-- Tag filters & management bar -->
         @if (state.fileTags().length > 0) {
           <div class="flex flex-wrap items-center gap-1.5">
             <button
@@ -475,7 +475,7 @@ interface FilePreviewModalState {
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
               "
             >
-              Tous ({{ rawArchives().length }})
+              All ({{ rawArchives().length }})
             </button>
 
             @for (tag of state.fileTags(); track tag.id) {
@@ -501,7 +501,7 @@ interface FilePreviewModalState {
                 <button
                   type="button"
                   (click)="deleteTag(tag)"
-                  title="Supprimer ce tag"
+                  title="Delete this tag"
                   class="ml-0.5 rounded-full p-0.5 opacity-70 hover:opacity-100"
                 >
                   <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
@@ -521,20 +521,20 @@ interface FilePreviewModalState {
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
               "
             >
-              Sans tag ({{ countUntaggedArchives() }})
+              Untagged ({{ countUntaggedArchives() }})
             </button>
           </div>
         }
 
         @if (isLoadingArchives()) {
-          <p class="text-xs text-slate-500">Chargement des archives…</p>
+          <p class="text-xs text-slate-500">Loading archives…</p>
         } @else if (rawArchives().length === 0) {
           <p class="text-xs text-slate-500 dark:text-slate-400">
-            Aucun fichier CSV archivé pour le moment.
+            No archived CSV files yet.
           </p>
         } @else if (filteredArchives().length === 0) {
           <p class="text-xs text-slate-500 dark:text-slate-400">
-            Aucun fichier archivé ne correspond à ce filtre.
+            No archived files match this filter.
           </p>
         } @else {
           <ul class="divide-y divide-slate-100 text-sm dark:divide-slate-800">
@@ -558,7 +558,7 @@ interface FilePreviewModalState {
                     type="button"
                     (click)="openArchivePreview(file)"
                     class="truncate text-left font-mono text-xs text-slate-700 hover:text-indigo-600 hover:underline dark:text-slate-300 dark:hover:text-indigo-400"
-                    title="Cliquer pour voir le contenu du fichier"
+                    title="Click to view file contents"
                   >
                     {{ file.name }}
                   </button>
@@ -570,10 +570,10 @@ interface FilePreviewModalState {
                       [ngModel]="state.importedFileTags()[file.id] ?? ''"
                       (ngModelChange)="assignArchiveTag(file.id, $event)"
                       [disabled]="state.isSaving()"
-                      aria-label="Catégoriser le fichier"
+                      aria-label="Categorize file"
                       class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300"
                     >
-                      <option value="">Sans tag</option>
+                      <option value="">No tag</option>
                       @for (tag of state.fileTags(); track tag.id) {
                         <option [value]="tag.id">{{ tag.name }}</option>
                       }
@@ -584,27 +584,27 @@ interface FilePreviewModalState {
                     type="button"
                     (click)="reimportArchive(file)"
                     [disabled]="state.isSaving() || reimportingFileId() === file.id"
-                    title="Ré-analyser cette archive pour importer d'éventuelles transactions manquantes"
+                    title="Re-analyze this archive to import any missing transactions"
                     class="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-950"
                   >
                     @if (reimportingFileId() === file.id) {
-                      Analyse…
+                      Analyzing…
                     } @else {
-                      Ré-importer
+                      Re-import
                     }
                   </button>
 
                   <button
                     type="button"
                     (click)="openArchivePreview(file)"
-                    title="Voir le contenu du fichier"
+                    title="View file contents"
                     class="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
                     <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
                       <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                     </svg>
-                    Voir
+                    View
                   </button>
 
                   <span class="w-28 text-right text-xs text-slate-500 dark:text-slate-400">
@@ -618,7 +618,7 @@ interface FilePreviewModalState {
       </div>
     </div>
 
-    <!-- Modale d'aperçu rapide du contenu CSV -->
+    <!-- Quick CSV content preview modal -->
     @if (filePreviewModal(); as modal) {
       <div
         class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
@@ -628,7 +628,7 @@ interface FilePreviewModalState {
           class="flex max-h-[88vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
           (click)="$event.stopPropagation()"
         >
-          <!-- En-tête -->
+          <!-- Header -->
           <div class="flex items-center justify-between gap-4 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
             <div class="flex min-w-0 items-center gap-2.5">
               @if (modal.tag; as tag) {
@@ -649,7 +649,7 @@ interface FilePreviewModalState {
               </h3>
               @if (!modal.isLoading && !modal.error) {
                 <span class="shrink-0 text-xs text-slate-500 dark:text-slate-400">
-                  ({{ modalParsedTable().rows.length }} ligne(s))
+                  ({{ modalParsedTable().rows.length }} row(s))
                 </span>
               }
             </div>
@@ -658,7 +658,7 @@ interface FilePreviewModalState {
               type="button"
               (click)="closeFilePreview()"
               class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-              aria-label="Fermer"
+              aria-label="Close"
             >
               <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -666,7 +666,7 @@ interface FilePreviewModalState {
             </button>
           </div>
 
-          <!-- Barre d'outils -->
+          <!-- Toolbar -->
           @if (!modal.isLoading && !modal.error) {
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 dark:border-slate-800 dark:bg-slate-950/40">
               <div class="flex items-center gap-2">
@@ -681,7 +681,7 @@ interface FilePreviewModalState {
                         : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
                     "
                   >
-                    Tableau
+                    Table
                   </button>
                   <button
                     type="button"
@@ -693,7 +693,7 @@ interface FilePreviewModalState {
                         : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
                     "
                   >
-                    Texte brut
+                    Raw Text
                   </button>
                 </div>
 
@@ -702,7 +702,7 @@ interface FilePreviewModalState {
                     type="search"
                     [ngModel]="previewSearch()"
                     (ngModelChange)="previewSearch.set($event); previewRowLimit.set(200)"
-                    placeholder="Filtrer dans le fichier (ex : NSI, montant, date…)"
+                    placeholder="Filter in file (e.g., merchant, amount, date…)"
                     class="w-64 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
                   />
                 }
@@ -713,17 +713,17 @@ interface FilePreviewModalState {
                 (click)="copyPreviewContent()"
                 class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
               >
-                Copier le CSV
+                Copy CSV
               </button>
             </div>
           }
 
-          <!-- Corps -->
+          <!-- Body -->
           <div class="flex-1 overflow-auto p-4">
             @if (modal.isLoading) {
               <div class="flex items-center justify-center gap-3 py-16 text-sm text-slate-500">
                 <span class="h-5 w-5 animate-spin rounded-full border-2 border-indigo-500/30 border-t-indigo-600"></span>
-                Téléchargement du fichier depuis Google Drive…
+                Downloading file from Google Drive…
               </div>
             } @else if (modal.error) {
               <div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
@@ -732,7 +732,7 @@ interface FilePreviewModalState {
             } @else if (previewViewMode() === 'table') {
               @if (modalFilteredRows().length === 0) {
                 <p class="py-10 text-center text-xs text-slate-500">
-                  Aucune ligne ne correspond à « {{ previewSearch() }} ».
+                  No rows match "{{ previewSearch() }}".
                 </p>
               } @else {
                 <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
@@ -765,14 +765,14 @@ interface FilePreviewModalState {
                 @if (modalFilteredRows().length > previewRowLimit()) {
                   <div class="mt-3 flex items-center justify-center gap-3 text-xs text-slate-500">
                     <span>
-                      Affichage de {{ previewRowLimit() }} lignes sur {{ modalFilteredRows().length }}.
+                      Showing {{ previewRowLimit() }} of {{ modalFilteredRows().length }} rows.
                     </span>
                     <button
                       type="button"
                       (click)="previewRowLimit.set(modalFilteredRows().length)"
                       class="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                     >
-                      Tout afficher
+                      Show all
                     </button>
                   </div>
                 }
@@ -939,8 +939,8 @@ export class ImportCsvComponent implements OnInit {
         const res = await this.csvImport.parseFortisCsvFile(file, existingTransactions);
         results.push(res);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : `Erreur de lecture sur ${file.name}`;
-        this.toast.error('Fichier CSV non reconnu', msg);
+        const msg = err instanceof Error ? err.message : `Read error on ${file.name}`;
+        this.toast.error('Unrecognized CSV File', msg);
       }
     }
 
@@ -1042,8 +1042,8 @@ export class ImportCsvComponent implements OnInit {
       if (result) {
         if (result.imported === 0 && result.enriched === 0) {
           this.toast.info(
-            'Déjà à jour',
-            `Toutes les transactions de « ${file.name} » (${result.duplicates}) sont déjà importées et liées.`,
+            'Already Up to Date',
+            `All transactions from "${file.name}" (${result.duplicates}) are already imported and linked.`,
           );
         } else {
           this.lastImportSummary.set(result);
@@ -1051,8 +1051,8 @@ export class ImportCsvComponent implements OnInit {
       }
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : `Impossible de ré-importer « ${file.name} ».`;
-      this.toast.error('Échec du ré-import', msg);
+        err instanceof Error ? err.message : `Unable to re-import "${file.name}".`;
+      this.toast.error('Re-import Failed', msg);
     } finally {
       this.reimportingFileId.set(null);
     }
@@ -1080,7 +1080,7 @@ export class ImportCsvComponent implements OnInit {
             this.rawContentCache.set(file.id, text);
           }
 
-          // Parse l'archive en entier (sans filtrage par l'existant potentiellement corrompu)
+          // Parse the entire archive (without filtering against potentially corrupted existing data)
           const parsed = await this.csvImport.parseFortisCsvText(
             text,
             file.name,
@@ -1096,14 +1096,14 @@ export class ImportCsvComponent implements OnInit {
           });
         } catch (fileErr) {
           skippedErrors++;
-          const detail = fileErr instanceof Error ? fileErr.message : 'erreur de lecture';
-          this.toast.error(`Archive ignorée : ${file.name}`, detail);
+          const detail = fileErr instanceof Error ? fileErr.message : 'read error';
+          this.toast.error(`Archive skipped: ${file.name}`, detail);
         }
       }
 
       if (parsedArchives.length === 0) {
         if (skippedErrors === 0) {
-          this.toast.info('Synchronisation', 'Aucune archive CSV à synchroniser.');
+          this.toast.info('Sync', 'No CSV archives to sync.');
         }
         return;
       }
@@ -1118,8 +1118,8 @@ export class ImportCsvComponent implements OnInit {
       }
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Échec de synchronisation des archives CSV.';
-      this.toast.error('Synchronisation échouée', msg);
+        err instanceof Error ? err.message : 'Failed to sync CSV archives.';
+      this.toast.error('Sync Failed', msg);
     } finally {
       this.isSyncingArchives.set(false);
     }
@@ -1150,7 +1150,7 @@ export class ImportCsvComponent implements OnInit {
 
     const currentTags = this.state.fileTags();
     if (currentTags.some((t) => t.name.toLowerCase() === name.toLowerCase())) {
-      this.toast.error('Tag existant', `Un tag nommé « ${name} » existe déjà.`);
+      this.toast.error('Tag Already Exists', `A tag named "${name}" already exists.`);
       return;
     }
 
@@ -1164,7 +1164,7 @@ export class ImportCsvComponent implements OnInit {
       [...currentTags, newTag],
       { ...this.state.importedFileTags() },
       { ...this.state.accountFileTags() },
-      `Tag « ${name} » créé.`,
+      `Tag "${name}" created.`,
     );
     if (ok) {
       this.newTagName = '';
@@ -1191,7 +1191,7 @@ export class ImportCsvComponent implements OnInit {
       remainingTags,
       cleanedFileMap,
       cleanedAccountMap,
-      `Tag « ${tag.name} » supprimé.`,
+      `Tag "${tag.name}" deleted.`,
     );
     if (ok && this.activeTagFilter() === tag.id) {
       this.activeTagFilter.set('all');
@@ -1209,8 +1209,8 @@ export class ImportCsvComponent implements OnInit {
       delete updatedMap[fileId];
     }
 
-    // Associe aussi l'IBAN du compte contenu dans cette archive pour afficher le tag
-    // dans Pareto et Transactions même sur les transactions déjà importées.
+    // Also link the account IBAN contained in this archive so the tag appears
+    // in Pareto and Transactions even on previously imported transactions.
     try {
       let text = this.rawContentCache.get(fileId);
       if (text === undefined) {
@@ -1226,7 +1226,7 @@ export class ImportCsvComponent implements OnInit {
         }
       }
     } catch {
-      // Non bloquant : l'association directe par fileId reste sauvegardée
+      // Non-blocking: direct mapping by fileId is still saved
     }
 
     await this.state.updateFileTags(this.state.fileTags(), updatedMap, updatedAccountMap);
@@ -1302,7 +1302,7 @@ export class ImportCsvComponent implements OnInit {
       }
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'Impossible de télécharger le contenu du fichier.';
+        err instanceof Error ? err.message : 'Unable to download file contents.';
       if (this.filePreviewModal()?.fileId === file.id) {
         this.filePreviewModal.set({
           title: file.name,
@@ -1325,9 +1325,9 @@ export class ImportCsvComponent implements OnInit {
     if (!raw) return;
     try {
       await navigator.clipboard.writeText(raw);
-      this.toast.success('Copié', 'Le contenu CSV a été copié dans le presse-papiers.');
+      this.toast.success('Copied', 'CSV contents copied to clipboard.');
     } catch {
-      this.toast.error('Copie impossible', 'Votre navigateur a bloqué l’accès au presse-papiers.');
+      this.toast.error('Copy Failed', 'Your browser blocked clipboard access.');
     }
   }
 

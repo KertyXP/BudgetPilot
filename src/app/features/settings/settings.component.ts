@@ -25,13 +25,13 @@ type SettingsTab = 'categories' | 'transfers';
   imports: [NgTemplateOutlet, FormsModule, RouterLink],
   template: `
     <div class="space-y-6">
-      <!-- En-tête -->
+      <!-- Header -->
       <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Configuration</h1>
+          <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Settings</h1>
           <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Personnalisez vos catégories à 2 niveaux, leurs couleurs et les règles de transactions
-            intercompte. Sauvegardé automatiquement dans <code class="font-mono text-xs">regles.json</code> sur
+            Customize your 2-level categories, their colors, and inter-account transfer rules.
+            Automatically saved to <code class="font-mono text-xs">regles.json</code> on
             Google Drive.
           </p>
         </div>
@@ -42,12 +42,12 @@ type SettingsTab = 'categories' | 'transfers';
             (click)="exportRulesJson()"
             class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            Exporter regles.json
+            Export regles.json
           </button>
           <label
             class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            Importer regles.json
+            Import regles.json
             <input
               type="file"
               accept=".json,application/json"
@@ -58,7 +58,7 @@ type SettingsTab = 'categories' | 'transfers';
         </div>
       </div>
 
-      <!-- Onglets -->
+      <!-- Tabs -->
       <div class="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800">
         <button
           type="button"
@@ -70,7 +70,7 @@ type SettingsTab = 'categories' | 'transfers';
               : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
           "
         >
-          Catégories 2 niveaux ({{ state.level1Categories().length }} / {{ state.rules().categories.length }})
+          2-Level Categories ({{ state.level1Categories().length }} / {{ state.rules().categories.length }})
         </button>
 
         <button
@@ -83,7 +83,7 @@ type SettingsTab = 'categories' | 'transfers';
               : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
           "
         >
-          Intercomptes ({{ interAccountRules().length }})
+          Inter-account ({{ interAccountRules().length }})
           @if (state.interAccountCount() > 0) {
             <span
               class="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-950/70 dark:text-sky-300"
@@ -97,16 +97,16 @@ type SettingsTab = 'categories' | 'transfers';
           routerLink="/rules"
           class="ml-auto self-center px-3 py-1.5 text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
         >
-          Règles IBAN & Mots-clés →
+          IBAN & Keyword Rules →
         </a>
       </div>
 
       <!-- ========================================================= -->
-      <!-- ONGLET 1 : CATÉGORIES (2 NIVEAUX + COULEURS)              -->
+      <!-- TAB 1: CATEGORIES (2 LEVELS + COLORS)                     -->
       <!-- ========================================================= -->
       @if (activeTab() === 'categories') {
         <div class="space-y-5">
-          <!-- Formulaire ajout / édition -->
+          <!-- Add / edit form -->
           <form
             (ngSubmit)="saveCategory()"
             class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
@@ -114,11 +114,11 @@ type SettingsTab = 'categories' | 'transfers';
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="text-sm font-bold text-slate-900 dark:text-white">
                 @if (editingCategoryId()) {
-                  Modifier la catégorie
+                  Edit Category
                 } @else if (catParentId) {
-                  Nouvelle sous-catégorie (niveau 2)
+                  New Subcategory (Level 2)
                 } @else {
-                  Nouvelle catégorie (niveau 1 ou 2)
+                  New Category (Level 1 or 2)
                 }
               </h2>
 
@@ -128,30 +128,30 @@ type SettingsTab = 'categories' | 'transfers';
                 [disabled]="state.isSaving()"
                 class="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-50 dark:border-indigo-900/70 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950"
               >
-                Appliquer le modèle Fortis (2 niveaux)
+                Apply Fortis Template (2 levels)
               </button>
             </div>
 
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-end">
-              <!-- Nom -->
+              <!-- Name -->
               <div class="sm:col-span-4">
                 <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                  Nom de la catégorie
+                  Category Name
                 </label>
                 <input
                   type="text"
                   name="catName"
                   [(ngModel)]="catName"
-                  placeholder="Ex : Frais fixes, Courses, Café & snack…"
+                  placeholder="E.g.: Fixed Expenses, Groceries, Coffee & Snacks…"
                   required
                   class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                 />
               </div>
 
-              <!-- Catégorie parente -->
+              <!-- Parent Category -->
               <div class="sm:col-span-4">
                 <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                  Catégorie parente
+                  Parent Category
                 </label>
                 <select
                   name="catParentId"
@@ -159,17 +159,17 @@ type SettingsTab = 'categories' | 'transfers';
                   (ngModelChange)="onParentSelectionChanged($event)"
                   class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                 >
-                  <option value="">Aucune — Catégorie principale (racine)</option>
+                  <option value="">None — Main Category (root)</option>
                   @for (opt of availableParentOptions(); track opt.category.id) {
                     <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
                   }
                 </select>
               </div>
 
-              <!-- Couleur -->
+              <!-- Color -->
               <div class="sm:col-span-2">
                 <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                  Couleur
+                  Color
                 </label>
                 <div class="flex items-center gap-2">
                   <input
@@ -184,21 +184,21 @@ type SettingsTab = 'categories' | 'transfers';
                 </div>
               </div>
 
-              <!-- Boutons -->
+              <!-- Buttons -->
               <div class="flex gap-2 sm:col-span-2">
                 <button
                   type="submit"
                   [disabled]="state.isSaving() || !catName.trim()"
                   class="flex-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                 >
-                  {{ editingCategoryId() ? 'Mettre à jour' : 'Ajouter' }}
+                  {{ editingCategoryId() ? 'Update' : 'Add' }}
                 </button>
                 @if (editingCategoryId() || catParentId) {
                   <button
                     type="button"
                     (click)="cancelEditCategory()"
                     class="rounded-xl border border-slate-200 px-2.5 py-2 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                    title="Réinitialiser le formulaire"
+                    title="Reset form"
                   >
                     ×
                   </button>
@@ -206,10 +206,10 @@ type SettingsTab = 'categories' | 'transfers';
               </div>
             </div>
 
-            <!-- Palette de couleurs + option transfert interne -->
+            <!-- Color palette + internal transfer option -->
             <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 dark:border-slate-800">
               <div class="flex flex-wrap items-center gap-1.5">
-                <span class="mr-1 text-[11px] font-medium text-slate-400">Palette :</span>
+                <span class="mr-1 text-[11px] font-medium text-slate-400">Palette:</span>
                 @for (swatch of colorPalette; track swatch) {
                   <button
                     type="button"
@@ -220,7 +220,7 @@ type SettingsTab = 'categories' | 'transfers';
                     [class.ring-offset-2]="catColor.toLowerCase() === swatch.toLowerCase()"
                     [class.ring-slate-900]="catColor.toLowerCase() === swatch.toLowerCase()"
                     [class.dark:ring-white]="catColor.toLowerCase() === swatch.toLowerCase()"
-                    [attr.aria-label]="'Couleur ' + swatch"
+                    [attr.aria-label]="'Color ' + swatch"
                   ></button>
                 }
               </div>
@@ -232,18 +232,18 @@ type SettingsTab = 'categories' | 'transfers';
                   [(ngModel)]="catIsInternalTransfer"
                   class="h-4 w-4 rounded border-slate-300 text-indigo-600"
                 />
-                Transfert interne (excluable dans le tableau de bord)
+                Internal transfer (excludable in the dashboard)
               </label>
             </div>
           </form>
 
-          <!-- Arborescence 2 niveaux -->
+          <!-- 2-level hierarchy -->
           <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
             @for (node of state.categoryTree(); track node.parent.id) {
               <section
                 class="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900"
               >
-                <!-- En-tête Niveau 1 -->
+                <!-- Level 1 Header -->
                 <div
                   class="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3.5 dark:border-slate-800"
                   [style.border-left-width.px]="5"
@@ -253,7 +253,7 @@ type SettingsTab = 'categories' | 'transfers';
                     <label
                       class="relative flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full ring-2 ring-slate-200 transition hover:scale-105 dark:ring-slate-700"
                       [style.background-color]="node.parent.color"
-                      title="Changer la couleur rapidement"
+                      title="Quickly change color"
                     >
                       <input
                         type="color"
@@ -271,13 +271,13 @@ type SettingsTab = 'categories' | 'transfers';
                         <span
                           class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400"
                         >
-                          {{ node.children.length }} sous-cat.
+                          {{ node.children.length }} subcat.
                         </span>
                         @if (node.parent.isInternalTransfer) {
                           <span
                             class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300"
                           >
-                            Transfert interne
+                            Internal transfer
                           </span>
                         }
                       </div>
@@ -289,16 +289,16 @@ type SettingsTab = 'categories' | 'transfers';
                       type="button"
                       (click)="prepareAddSubcategory(node.parent)"
                       class="rounded-lg bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950"
-                      title="Ajouter une sous-catégorie"
+                      title="Add a subcategory"
                     >
-                      + Sous-cat.
+                      + Subcat.
                     </button>
                     <button
                       type="button"
                       (click)="startEditCategory(node.parent)"
                       class="rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                     >
-                      Éditer
+                      Edit
                     </button>
                     <button
                       type="button"
@@ -306,12 +306,12 @@ type SettingsTab = 'categories' | 'transfers';
                       [disabled]="state.isSaving()"
                       class="rounded-lg px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
                     >
-                      Suppr.
+                      Del.
                     </button>
                   </div>
                 </div>
 
-                <!-- Liste récursive des sous-catégories -->
+                <!-- Recursive subcategories list -->
                 <ng-template #settingsSubNodeTpl let-subNode="subNode">
                   <li class="space-y-1.5">
                     <div
@@ -321,7 +321,7 @@ type SettingsTab = 'categories' | 'transfers';
                         <label
                           class="relative flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full ring-1 ring-slate-300 transition hover:scale-110 dark:ring-slate-600"
                           [style.background-color]="subNode.category.color"
-                          title="Changer la couleur rapidement"
+                          title="Quickly change color"
                         >
                           <input
                             type="color"
@@ -344,16 +344,16 @@ type SettingsTab = 'categories' | 'transfers';
                           type="button"
                           (click)="prepareAddSubcategory(subNode.category)"
                           class="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/60"
-                          title="Ajouter une sous-catégorie"
+                          title="Add a subcategory"
                         >
-                          + Sous-cat.
+                          + Subcat.
                         </button>
                         <button
                           type="button"
                           (click)="startEditCategory(subNode.category)"
                           class="rounded-md px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                         >
-                          Éditer
+                          Edit
                         </button>
                         <button
                           type="button"
@@ -361,7 +361,7 @@ type SettingsTab = 'categories' | 'transfers';
                           [disabled]="state.isSaving()"
                           class="rounded-md px-2 py-0.5 text-[11px] font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/60"
                         >
-                          Suppr.
+                          Del.
                         </button>
                       </div>
                     </div>
@@ -384,13 +384,13 @@ type SettingsTab = 'categories' | 'transfers';
                     <div
                       class="flex items-center justify-between rounded-xl border border-dashed border-slate-200 px-3 py-2.5 text-xs text-slate-400 dark:border-slate-800"
                     >
-                      <span>Aucune sous-catégorie (utilisable directement)</span>
+                      <span>No subcategories (usable directly)</span>
                       <button
                         type="button"
                         (click)="prepareAddSubcategory(node.parent)"
                         class="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
                       >
-                        Ajouter →
+                        Add →
                       </button>
                     </div>
                   } @else {
@@ -411,37 +411,37 @@ type SettingsTab = 'categories' | 'transfers';
       }
 
       <!-- ========================================================= -->
-      <!-- ONGLET 2 : TRANSACTIONS INTERCOMPTE (SOURCE / DESTINATION)-->
+      <!-- TAB 2: INTER-ACCOUNT TRANSACTIONS (SOURCE / DESTINATION)  -->
       <!-- ========================================================= -->
       @if (activeTab() === 'transfers') {
         <div class="space-y-5">
-          <!-- Explication -->
+          <!-- Explanation -->
           <div
             class="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-4 text-xs text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-200"
           >
-            <p class="font-semibold">Comment fonctionnent les règles intercompte ?</p>
+            <p class="font-semibold">How do inter-account rules work?</p>
             <p class="mt-1 leading-relaxed text-indigo-800/90 dark:text-indigo-300/90">
-              Les transactions correspondantes sont automatiquement classées comme
-              <strong>transactions intercompte</strong> : elles apparaissent dans l’onglet
-              <strong>Intercomptes</strong> du tableau de bord (sans fausser vos dépenses ni vos
-              rentrées) et restent consultables dans l’écran « Transactions ». Pour une sortie, la
-              <strong>source</strong> est votre compte (<code class="font-mono">Numéro de compte</code> Fortis)
-              et la <strong>destination</strong> est la contrepartie ; pour un virement entrant, c’est
-              l’inverse. Laissez un champ vide pour détecter tout transfert impliquant l’autre compte.
+              Matching transactions are automatically classified as
+              <strong>inter-account transactions</strong>: they appear in the
+              <strong>Inter-account</strong> tab of the dashboard (without skewing your expenses or
+              income) and remain visible in the "Transactions" view. For an outgoing transfer, the
+              <strong>source</strong> is your account (Fortis <code class="font-mono">Numéro de compte</code>)
+              and the <strong>destination</strong> is the counterparty; for an incoming transfer, it's
+              the reverse. Leave one field empty to detect any transfer involving the other account.
             </p>
           </div>
 
-          <!-- Datalist d'autocomplétion des IBAN détectés -->
+          <!-- Autocomplete datalist of detected IBANs -->
           <datalist id="detected-accounts-datalist">
             @for (own of state.detectedIbans().own; track own) {
-              <option [value]="own">Mon compte ({{ own }})</option>
+              <option [value]="own">My account ({{ own }})</option>
             }
             @for (cp of state.detectedIbans().counterparties; track cp.iban) {
               <option [value]="cp.iban">{{ cp.label }}</option>
             }
           </datalist>
 
-          <!-- Formulaire ajout / édition règle intercompte -->
+          <!-- Add / edit inter-account rule form -->
           <form
             (ngSubmit)="saveTransferRule()"
             class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
@@ -450,8 +450,8 @@ type SettingsTab = 'categories' | 'transfers';
               <h2 class="text-sm font-bold text-slate-900 dark:text-white">
                 {{
                   editingTransferId()
-                    ? 'Modifier la règle intercompte'
-                    : 'Ajouter une règle intercompte'
+                    ? 'Edit Inter-Account Rule'
+                    : 'Add Inter-Account Rule'
                 }}
               </h2>
               @if (transferSource().trim() || transferDestination().trim()) {
@@ -463,7 +463,7 @@ type SettingsTab = 'categories' | 'transfers';
                       : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
                   "
                 >
-                  Aperçu : {{ draftTransferMatchCount() }} transaction(s) correspondante(s)
+                  Preview: {{ draftTransferMatchCount() }} matching transaction(s)
                 </span>
               }
             </div>
@@ -471,21 +471,21 @@ type SettingsTab = 'categories' | 'transfers';
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-end">
               <div class="sm:col-span-3">
                 <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                  Libellé (optionnel)
+                  Label (optional)
                 </label>
                 <input
                   type="text"
                   name="transferLabel"
                   [ngModel]="transferLabel()"
                   (ngModelChange)="transferLabel.set($event)"
-                  placeholder="Ex : Virements épargne"
+                  placeholder="E.g.: Savings transfers"
                   class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                 />
               </div>
 
               <div class="sm:col-span-3">
                 <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                  Source (IBAN ou nom)
+                  Source (IBAN or name)
                 </label>
                 <input
                   type="text"
@@ -493,14 +493,14 @@ type SettingsTab = 'categories' | 'transfers';
                   list="detected-accounts-datalist"
                   [ngModel]="transferSource()"
                   (ngModelChange)="transferSource.set($event)"
-                  placeholder="Vide = toutes sources"
+                  placeholder="Empty = any source"
                   class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                 />
               </div>
 
               <div class="sm:col-span-3">
                 <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                  Destination (IBAN ou nom)
+                  Destination (IBAN or name)
                 </label>
                 <input
                   type="text"
@@ -508,7 +508,7 @@ type SettingsTab = 'categories' | 'transfers';
                   list="detected-accounts-datalist"
                   [ngModel]="transferDestination()"
                   (ngModelChange)="transferDestination.set($event)"
-                  placeholder="Vide = toutes destinations"
+                  placeholder="Empty = any destination"
                   class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                 />
               </div>
@@ -522,7 +522,7 @@ type SettingsTab = 'categories' | 'transfers';
                   "
                   class="flex-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                 >
-                  {{ editingTransferId() ? 'Mettre à jour' : 'Ajouter' }}
+                  {{ editingTransferId() ? 'Update' : 'Add' }}
                 </button>
                 @if (editingTransferId()) {
                   <button
@@ -545,18 +545,18 @@ type SettingsTab = 'categories' | 'transfers';
                   (ngModelChange)="transferBidirectional.set($event)"
                   class="h-4 w-4 rounded border-slate-300 text-indigo-600"
                 />
-                Bidirectionnel (détecter aussi dans le sens inverse Destination → Source)
+                Bidirectional (also detect reverse direction Destination → Source)
               </label>
 
               @if (state.detectedIbans().own.length > 0) {
                 <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span class="text-slate-400">Mes comptes détectés :</span>
+                  <span class="text-slate-400">My detected accounts:</span>
                   @for (own of state.detectedIbans().own; track own) {
                     <button
                       type="button"
                       (click)="fillOwnAccount(own)"
                       class="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-700 hover:border-indigo-300 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                      title="Cliquer pour remplir Source ou Destination"
+                      title="Click to fill Source or Destination"
                     >
                       {{ own }}
                     </button>
@@ -566,13 +566,13 @@ type SettingsTab = 'categories' | 'transfers';
             </div>
           </form>
 
-          <!-- Liste des règles intercompte -->
+          <!-- Inter-account rules list -->
           @if (interAccountRules().length === 0) {
             <div
               class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400"
             >
-              Aucune règle intercompte définie. Ajoutez vos comptes propres (épargne,
-              compte commun…) ci-dessus pour suivre vos transferts intercompte dans leur onglet dédié.
+              No inter-account rules defined. Add your own accounts (savings,
+              joint account…) above to track your inter-account transfers in their dedicated tab.
             </div>
           } @else {
             <div class="space-y-2.5">
@@ -590,7 +590,7 @@ type SettingsTab = 'categories' | 'transfers';
                           (change)="toggleTransferRule(rule)"
                           [disabled]="state.isSaving()"
                           class="h-4 w-4 rounded border-slate-300 text-indigo-600"
-                          title="Activer / désactiver cette règle"
+                          title="Enable / disable this rule"
                         />
                       </label>
                       @if (rule.label) {
@@ -615,7 +615,7 @@ type SettingsTab = 'categories' | 'transfers';
                               : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
                           "
                         >
-                          {{ rule.isRegex ? 'Regex' : 'Mot-clé' }}
+                          {{ rule.isRegex ? 'Regex' : 'Keyword' }}
                         </span>
                         <span
                           class="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-slate-700 dark:bg-slate-800 dark:text-slate-200"
@@ -626,7 +626,7 @@ type SettingsTab = 'categories' | 'transfers';
                         <span
                           class="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-slate-700 dark:bg-slate-800 dark:text-slate-200"
                         >
-                          {{ rule.source || 'Toutes sources' }}
+                          {{ rule.source || 'Any source' }}
                         </span>
                         <span class="font-bold text-indigo-600 dark:text-indigo-400">
                           {{ rule.bidirectional ? '↔' : '→' }}
@@ -634,7 +634,7 @@ type SettingsTab = 'categories' | 'transfers';
                         <span
                           class="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-slate-700 dark:bg-slate-800 dark:text-slate-200"
                         >
-                          {{ rule.destination || 'Toutes destinations' }}
+                          {{ rule.destination || 'Any destination' }}
                         </span>
                       }
                     </div>
@@ -647,7 +647,7 @@ type SettingsTab = 'categories' | 'transfers';
                         (click)="startEditTransfer(rule)"
                         class="rounded-lg px-2.5 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/60"
                       >
-                        Éditer
+                        Edit
                       </button>
                     }
                     <button
@@ -656,7 +656,7 @@ type SettingsTab = 'categories' | 'transfers';
                       [disabled]="state.isSaving()"
                       class="rounded-lg px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/60"
                     >
-                      Supprimer
+                      Delete
                     </button>
                   </div>
                 </div>
@@ -684,14 +684,14 @@ export class SettingsComponent implements OnInit {
     }
   }
 
-  // --- Form Catégorie ---
+  // --- Category Form ---
   readonly editingCategoryId = signal<string | null>(null);
   catName = '';
   catParentId = '';
   catColor = '#3b82f6';
   catIsInternalTransfer = false;
 
-  // --- Form Règle intercompte ---
+  // --- Inter-Account Rule Form ---
   readonly editingTransferId = signal<string | null>(null);
   readonly transferLabel = signal('');
   readonly transferSource = signal('');
@@ -728,7 +728,7 @@ export class SettingsComponent implements OnInit {
       .filter((tx) => this.engine.matchesIgnoredTransferRule(tx, draftRule)).length;
   });
 
-  // --- CRUD Catégories ---
+  // --- Category CRUD ---
   prepareAddSubcategory(parent: Category): void {
     this.editingCategoryId.set(null);
     this.catName = '';
@@ -819,7 +819,7 @@ export class SettingsComponent implements OnInit {
 
     const ok = await this.state.updateRulesAndRecategorize(
       { ...current, categories: updatedCategories },
-      editId ? `Catégorie « ${name} » mise à jour.` : `Catégorie « ${name} » créée.`,
+      editId ? `Category "${name}" updated.` : `Category "${name}" created.`,
     );
     if (ok) {
       this.cancelEditCategory();
@@ -838,7 +838,7 @@ export class SettingsComponent implements OnInit {
 
     await this.state.updateRulesAndRecategorize(
       { ...current, categories: updatedCategories },
-      `Couleur de « ${cat.name} » mise à jour.`,
+      `Color of "${cat.name}" updated.`,
     );
   }
 
@@ -848,8 +848,8 @@ export class SettingsComponent implements OnInit {
     const descendantCount = idsToRemove.size - 1;
     const confirmMsg =
       descendantCount > 0
-        ? `Supprimer la catégorie « ${cat.name} » ainsi que ses ${descendantCount} sous-catégorie(s) ?`
-        : `Supprimer la catégorie « ${cat.name} » ?`;
+        ? `Delete category "${cat.name}" and its ${descendantCount} subcategory(ies)?`
+        : `Delete category "${cat.name}"?`;
 
     if (!window.confirm(confirmMsg)) return;
 
@@ -872,7 +872,7 @@ export class SettingsComponent implements OnInit {
         ibanRules: updatedIbanRules,
         keywordRules: updatedKeywordRules,
       },
-      `Catégorie « ${cat.name} » supprimée.`,
+      `Category "${cat.name}" deleted.`,
     );
 
     if (this.editingCategoryId() && idsToRemove.has(this.editingCategoryId()!)) {
@@ -882,7 +882,7 @@ export class SettingsComponent implements OnInit {
 
   async applyFortisTemplate(): Promise<void> {
     const confirmed = window.confirm(
-      'Remplacer vos catégories actuelles par le modèle par défaut à 2 niveaux (inspiré de Fortis : Frais fixes, Alimentation et boissons, Divers, etc.) ? Vos règles intercompte seront conservées.',
+      'Replace your current categories with the default 2-level template (inspired by Fortis: Fixed Expenses, Food & Drinks, Miscellaneous, etc.)? Your inter-account rules will be preserved.',
     );
     if (!confirmed) return;
 
@@ -894,12 +894,12 @@ export class SettingsComponent implements OnInit {
         ...current,
         categories: nextCategories,
       },
-      'Modèle de catégories Fortis (2 niveaux) appliqué.',
+      'Fortis 2-level category template applied.',
     );
     this.cancelEditCategory();
   }
 
-  // --- CRUD Transferts ignorés ---
+  // --- Ignored Transfers CRUD ---
   fillOwnAccount(iban: string): void {
     if (!this.transferSource().trim()) {
       this.transferSource.set(iban);
@@ -932,7 +932,7 @@ export class SettingsComponent implements OnInit {
     const rawDestination = this.transferDestination().trim();
     if (!rawSource && !rawDestination) return;
 
-    // Normalise les IBAN s'ils ressemblent à un IBAN, sinon garde le texte tel quel
+    // Normalize IBANs if they look like an IBAN, otherwise keep text as-is
     const source = rawSource ? this.normalizeIfIban(rawSource) : undefined;
     const destination = rawDestination ? this.normalizeIfIban(rawDestination) : undefined;
     const label = this.transferLabel().trim() || undefined;
@@ -963,7 +963,7 @@ export class SettingsComponent implements OnInit {
 
     const ok = await this.state.updateRulesAndRecategorize(
       { ...current, ignoredTransferRules: updatedList },
-      editId ? 'Règle intercompte mise à jour.' : 'Règle intercompte ajoutée.',
+      editId ? 'Inter-account rule updated.' : 'Inter-account rule added.',
     );
 
     if (ok) {
@@ -980,7 +980,7 @@ export class SettingsComponent implements OnInit {
 
     await this.state.updateRulesAndRecategorize(
       { ...current, ignoredTransferRules: updatedList },
-      nextEnabled ? 'Règle intercompte réactivée.' : 'Règle intercompte suspendue.',
+      nextEnabled ? 'Inter-account rule re-enabled.' : 'Inter-account rule paused.',
     );
   }
 
@@ -989,7 +989,7 @@ export class SettingsComponent implements OnInit {
     const updatedList = (current.ignoredTransferRules ?? []).filter((r) => r.id !== id);
     await this.state.updateRulesAndRecategorize(
       { ...current, ignoredTransferRules: updatedList },
-      'Règle intercompte supprimée.',
+      'Inter-account rule deleted.',
     );
     if (this.editingTransferId() === id) {
       this.cancelEditTransfer();
@@ -1002,7 +1002,7 @@ export class SettingsComponent implements OnInit {
       .filter((tx) => this.engine.matchesIgnoredTransferRule(tx, rule)).length;
   }
 
-  // --- Export / Import JSON ---
+  // --- JSON Export / Import ---
   exportRulesJson(): void {
     const blob = new Blob([JSON.stringify(this.state.rules(), null, 2)], {
       type: 'application/json',
@@ -1026,7 +1026,7 @@ export class SettingsComponent implements OnInit {
       const text = await file.text();
       const parsed = JSON.parse(text) as Partial<RulesConfig>;
       if (!Array.isArray(parsed.categories)) {
-        throw new Error('Le fichier JSON doit contenir un tableau "categories".');
+        throw new Error('The JSON file must contain a "categories" array.');
       }
 
       const normalized: RulesConfig = {
@@ -1061,11 +1061,11 @@ export class SettingsComponent implements OnInit {
 
       await this.state.updateRulesAndRecategorize(
         normalized,
-        'Fichier regles.json importé et appliqué sur Google Drive.',
+        'regles.json imported and applied to Google Drive.',
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Format JSON invalide.';
-      this.toast.error('Import regles.json échoué', msg);
+      const msg = err instanceof Error ? err.message : 'Invalid JSON format.';
+      this.toast.error('regles.json Import Failed', msg);
     }
   }
 

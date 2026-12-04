@@ -1,16 +1,16 @@
 import { Transaction } from './transaction.model';
 
 export interface TransactionPreviewInfo {
-  /** Communication bancaire nettoyée (vide si absente ou "PAS DE COMMUNICATION") */
+  /** Cleaned bank communication (empty if missing or "PAS DE COMMUNICATION") */
   communication: string;
-  /** Type / canal d'opération (ex: "Bancontact", "Visa Debit · Google Pay", "Virement · Mobile Banking") */
+  /** Transaction type / channel (e.g., "Bancontact", "Visa Debit · Google Pay", "Bank Transfer · Mobile Banking") */
   channel: string;
-  /** Informations restantes pertinentes (lieu, heure, référence utile), débarrassées du bruit technique */
+  /** Remaining relevant info (location, time, useful reference), stripped of technical noise */
   extra: string;
 }
 
 /**
- * Formate une date ISO YYYY-MM-DD en format lisible DD/MM/YYYY.
+ * Formats an ISO YYYY-MM-DD date into readable DD/MM/YYYY format.
  */
 export function formatIsoDateFr(isoDate: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((isoDate ?? '').trim());
@@ -19,8 +19,8 @@ export function formatIsoDateFr(isoDate: string): string {
 }
 
 /**
- * Extrait de manière lisible la communication, le canal de paiement et le reste pertinent
- * d'une transaction (en particulier les libellés verbeux BNP Paribas Fortis).
+ * Cleanly extracts communication, payment channel, and relevant details
+ * from a transaction (especially verbose BNP Paribas Fortis descriptions).
  */
 export function parseTransactionPreview(
   tx: Transaction,
@@ -30,7 +30,7 @@ export function parseTransactionPreview(
   let communication = (tx.communication ?? '').replace(/\s+/g, ' ').trim();
   let body = rawDetails;
 
-  // CsvImportService combine `communication` et `details` avec " — " lorsque distincts
+  // CsvImportService joins `communication` and `details` with " — " when distinct
   const sepIdx = rawDetails.indexOf(' — ');
   if (sepIdx !== -1) {
     const left = rawDetails.slice(0, sepIdx).trim();
@@ -41,7 +41,7 @@ export function parseTransactionPreview(
     body = right;
   }
 
-  // Extraction de "COMMUNICATION : ..." depuis le corps Fortis si non trouvée
+  // Extract "COMMUNICATION : ..." from Fortis body if not already found
   if (!communication && body) {
     const commMatch =
       /\b(?:COMMUNICATION|MEDEDELING)\s*:\s*(.+?)(?=\s+(?:REFERENCE\s+BANQUE|BANKREFERENTIE|DATE\s+VALEUR|VALUTADATUM|NUMERO\s+DE\s+MANDAT|REFERENCE\s+DONNEUR)\b|$)/i.exec(
@@ -56,17 +56,17 @@ export function parseTransactionPreview(
     communication = '';
   }
 
-  // Détection du canal / type d'opération
+  // Detect channel / transaction type
   const channels: string[] = [];
   const pushChannel = (label: string) => {
     if (!channels.includes(label)) channels.push(label);
   };
 
-  if (/\b(DOMICILIATION|DOMICILIERING)\b/i.test(body)) pushChannel('Domiciliation');
-  else if (/\b(ORDRE\s+PERMANENT|DOORLOPENDE\s+OPDRACHT)\b/i.test(body)) pushChannel('Ordre permanent');
-  else if (/\b(RETRAIT\s+D['’]ESPECES|GELDOPNAME)\b/i.test(body)) pushChannel('Retrait');
-  else if (/\b(VIREMENT|OVERSCHRIJVING)\b/i.test(body)) pushChannel('Virement');
-  else if (/^FRAIS\b/i.test(body)) pushChannel('Frais');
+  if (/\b(DOMICILIATION|DOMICILIERING)\b/i.test(body)) pushChannel('Direct Debit');
+  else if (/\b(ORDRE\s+PERMANENT|DOORLOPENDE\s+OPDRACHT)\b/i.test(body)) pushChannel('Standing Order');
+  else if (/\b(RETRAIT\s+D['’]ESPECES|GELDOPNAME)\b/i.test(body)) pushChannel('Cash Withdrawal');
+  else if (/\b(VIREMENT|OVERSCHRIJVING)\b/i.test(body)) pushChannel('Bank Transfer');
+  else if (/^FRAIS\b/i.test(body)) pushChannel('Fees');
 
   if (/\bBANCONTACT\b/i.test(body)) pushChannel('Bancontact');
   if (/\bVISA\s+DEBIT\b/i.test(body)) pushChannel('Visa Debit');
@@ -79,11 +79,11 @@ export function parseTransactionPreview(
   if (/\bMOBILE\s+BANKING\b/i.test(body)) pushChannel('Mobile Banking');
   else if (/\bEASY\s+BANKING\b/i.test(body)) pushChannel('Easy Banking');
 
-  // Extraction d'une heure éventuelle (ex: 09:48) sur les paiements Bancontact
+  // Extract optional time (e.g., 09:48) on Bancontact payments
   const timeMatch = /\b(\d{2}:\d{2})\b/.exec(body);
   const timeStr = timeMatch?.[1] ?? '';
 
-  // Nettoyage du bruit technique Fortis pour garder le reste pertinent
+  // Strip Fortis technical noise to keep relevant details
   let extra = body
     .replace(/\b(?:REFERENCE\s+BANQUE|BANKREFERENTIE)\s*:.*$/i, '')
     .replace(/\b(?:DATE\s+VALEUR|VALUTADATUM)\s*:.*$/i, '')
@@ -119,7 +119,7 @@ export function parseTransactionPreview(
     .replace(/\s{2,}/g, ' ')
     .trim();
 
-  // Évite de répéter à l'identique le nom déjà affiché en titre du groupe ou de la contrepartie
+  // Avoid repeating the exact name already shown as the group or counterparty title
   const normEq = (a: string, b: string) =>
     a
       .normalize('NFD')
@@ -142,7 +142,7 @@ export function parseTransactionPreview(
     extra = '';
   }
 
-  // Si la communication est identique à `extra`, inutile de la dupliquer
+  // If communication is identical to `extra`, don't duplicate it
   if (extra && communication && normEq(extra, communication)) {
     extra = '';
   }

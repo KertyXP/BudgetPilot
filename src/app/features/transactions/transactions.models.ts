@@ -183,7 +183,7 @@ export function buildAccountSummaryPills(
         key: iban,
         label:
           iban === '__missing__'
-            ? 'Compte non renseigné'
+            ? 'Unspecified account'
             : tag
               ? `${tag.name} (${iban.slice(-4)})`
               : iban,

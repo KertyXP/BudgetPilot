@@ -18,7 +18,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   const refreshToken = parseCookies(req)[REFRESH_COOKIE_NAME];
   clearRefreshTokenCookie(res);
 
-  // Révocation best-effort auprès de Google (sans bloquer la déconnexion si elle échoue)
+  // Best-effort revocation with Google (without blocking sign-out if it fails)
   if (refreshToken) {
     try {
       await fetch(`${GOOGLE_REVOKE_URL}?token=${encodeURIComponent(refreshToken)}`, {
@@ -26,7 +26,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       });
     } catch {
-      // Ignoré volontairement : le cookie local est déjà supprimé
+      // Intentionally ignored: local cookie is already cleared
     }
   }
 

@@ -7,7 +7,7 @@ import { DashboardAccent } from '../../dashboard.models';
   templateUrl: './dashboard-filter-banner.component.html',
 })
 export class DashboardFilterBannerComponent {
-  readonly prefixLabel = input<string>('Filtre catégorie actif :');
+  readonly prefixLabel = input<string>('Active category filter:');
   readonly label = input.required<string>();
   readonly dotColor = input.required<string>();
   readonly accent = input<DashboardAccent>('indigo');

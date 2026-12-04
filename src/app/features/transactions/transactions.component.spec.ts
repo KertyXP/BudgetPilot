@@ -156,7 +156,7 @@ describe('TransactionsComponent', () => {
       ibanGroups,
       getIbanGroupForIban,
       getTransactionFileTag,
-      getCategoryFullLabel: (id?: string, fallback = 'Non catégorisé') =>
+      getCategoryFullLabel: (id?: string, fallback = 'Uncategorized') =>
         getCategoryFullLabel(id, categoryMap(), fallback),
       getCategoryColor: (id?: string, fallback = '#94a3b8') =>
         getCategoryEffectiveColor(id, categoryMap(), fallback),
@@ -204,7 +204,7 @@ describe('TransactionsComponent', () => {
     };
   }
 
-  it('sélectionne "Sans catégorie" par défaut si des opérations sont non catégorisées et filtre par catégorie', () => {
+  it('selects "Uncategorized" by default when uncategorized transactions exist and filters by category', () => {
     const { component } = setup([
       {
         id: 't1',
@@ -248,7 +248,7 @@ describe('TransactionsComponent', () => {
     expect(component.filteredTransactions().map((t) => t.id)).toEqual(['t2']);
   });
 
-  it('permet de rechercher "Amazon" ou "pharmacie", cocher plusieurs IBAN et créer un lot de règles vers une catégorie', async () => {
+  it('allows searching "Amazon" or "pharmacie", selecting multiple IBANs, and creating a batch of rules toward a category', async () => {
     const { fixture, component, addRulesBatchAndRecategorize } = setup([
       {
         id: 'ph1',
@@ -315,7 +315,7 @@ describe('TransactionsComponent', () => {
     expect(component.selectedIds().size).toBe(0);
   });
 
-  it('pré-remplit le mode "1 seule règle mot-clé" avec le texte recherché (ex. Amazon)', async () => {
+  it('pre-fills "Single keyword rule" mode with the search text (e.g. Amazon)', async () => {
     const { fixture, component, addRulesBatchAndRecategorize } = setup([
       {
         id: 'amz1',
@@ -370,7 +370,7 @@ describe('TransactionsComponent', () => {
     );
   });
 
-  it('permet de modifier une catégorie et d’ajouter une sous-catégorie depuis le menu "..."', async () => {
+  it('allows editing a category and adding a subcategory from the "..." menu', async () => {
     const { fixture, component, updateRulesAndRecategorize } = setup([]);
     const sante = component.state.categoryMap().get('sante')!;
     expect(sante).toBeTruthy();
@@ -422,7 +422,7 @@ describe('TransactionsComponent', () => {
     expect(updatedSub?.parentId).toBe('sante');
   });
 
-  it('permet à une sous-catégorie d’héberger ses propres sous-catégories, agrège les totaux et empêche les cycles', async () => {
+  it('allows a subcategory to host nested subcategories, aggregates totals, and prevents cycles', async () => {
     const { fixture, component } = setup([
       {
         id: 't_fast',
@@ -485,7 +485,7 @@ describe('TransactionsComponent', () => {
     expect(parentIds).toContain('sante');
   });
 
-  it('permet de regrouper plusieurs IBAN dans un nouveau groupe puis d’ajouter un nouvel IBAN à ce groupe via la popup', async () => {
+  it('allows grouping multiple IBANs into a new group and adding another IBAN to that group via the modal', async () => {
     const { fixture, component, assignIbansToGroup } = setup([
       {
         id: 'r1',
@@ -583,7 +583,7 @@ describe('TransactionsComponent', () => {
     expect(component.filteredSummary().outflows).toBe(135);
   });
 
-  it('ouvre la modale de détail complet d’une transaction depuis l’écran Catégories', () => {
+  it('opens the full transaction detail modal from the Transactions screen', () => {
     const tx: Transaction = {
       id: 'tx_detail_1',
       sequenceNumber: '2026-0142',
@@ -623,7 +623,7 @@ describe('TransactionsComponent', () => {
     expect(component.detailTransaction()).toBeNull();
   });
 
-  it('affiche toujours les transactions intercompte et filtre par compte, tag, montants, période, intercomptes et séquence', () => {
+  it('always displays inter-account transactions and filters by account, tag, amounts, period, inter-account, and sequence', () => {
     const fileTags: FileTag[] = [
       { id: 'tag_commun', name: 'Compte commun', color: '#10b981' },
       { id: 'tag_perso', name: 'Compte perso', color: '#3b82f6' },
@@ -757,7 +757,7 @@ describe('TransactionsComponent', () => {
     ]);
   });
 
-  it('initialise les filtres avancés et la catégorie intercompte depuis les paramètres URL (category, from, to)', () => {
+  it('initializes advanced filters and inter-account category from URL query params (category, from, to)', () => {
     const { component } = setup(
       [
         {
@@ -795,7 +795,7 @@ describe('TransactionsComponent', () => {
     expect(component.filteredTransactions().map((t) => t.id)).toEqual(['tx_ic_nov']);
   });
 
-  it('permet de créer des règles intercompte IBAN et mots-clés depuis la modale de création de règles', async () => {
+  it('allows creating IBAN and keyword inter-account rules from the rule builder modal', async () => {
     const { fixture, component, addInterAccountRulesBatch, addRulesBatchAndRecategorize } = setup([
       {
         id: 'ic_iban_1',

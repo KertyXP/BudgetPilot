@@ -63,55 +63,55 @@ export class TransactionFiltersComponent {
     if (f.accountIban !== 'all') {
       const pill = this.accountPills().find((p) => p.key === f.accountIban);
       const label =
-        pill?.label ?? (f.accountIban === '__missing__' ? 'Compte non renseigné' : f.accountIban);
+        pill?.label ?? (f.accountIban === '__missing__' ? 'Unspecified account' : f.accountIban);
       chips.push({
         key: 'account',
-        label: `Compte : ${label}`,
-        title: 'Retirer le filtre de compte',
+        label: `Account: ${label}`,
+        title: 'Remove account filter',
       });
     }
 
     if (f.fileTag !== 'all') {
       const label =
         f.fileTag === 'untagged'
-          ? 'Sans tag'
+          ? 'Untagged'
           : (this.fileTags().find((t) => t.id === f.fileTag)?.name ?? f.fileTag);
       chips.push({
         key: 'fileTag',
-        label: `Tag : ${label}`,
-        title: 'Retirer le filtre de tag',
+        label: `Tag: ${label}`,
+        title: 'Remove tag filter',
       });
     }
 
     if (parseOptionalNumber(f.minAmount) !== null) {
       chips.push({
         key: 'minAmount',
-        label: `Min : ${f.minAmount} €`,
-        title: 'Retirer le montant minimum',
+        label: `Min: €${f.minAmount}`,
+        title: 'Remove minimum amount',
       });
     }
 
     if (parseOptionalNumber(f.maxAmount) !== null) {
       chips.push({
         key: 'maxAmount',
-        label: `Max : ${f.maxAmount} €`,
-        title: 'Retirer le montant maximum',
+        label: `Max: €${f.maxAmount}`,
+        title: 'Remove maximum amount',
       });
     }
 
     if (f.dateFrom) {
       chips.push({
         key: 'dateFrom',
-        label: `Du : ${formatIsoDateFr(f.dateFrom)}`,
-        title: 'Retirer la date de début',
+        label: `From: ${formatIsoDateFr(f.dateFrom)}`,
+        title: 'Remove start date',
       });
     }
 
     if (f.dateTo) {
       chips.push({
         key: 'dateTo',
-        label: `Au : ${formatIsoDateFr(f.dateTo)}`,
-        title: 'Retirer la date de fin',
+        label: `To: ${formatIsoDateFr(f.dateTo)}`,
+        title: 'Remove end date',
       });
     }
 
