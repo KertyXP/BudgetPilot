@@ -1,0 +1,20 @@
+<div class="flex flex-wrap gap-2">
+  <button
+    type="button"
+    (click)="onExport()"
+    class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+  >
+    {{ exportLabel() }}
+  </button>
+  <label
+    class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+  >
+    {{ importLabel() }}
+    <input
+      type="file"
+      accept=".json,application/json"
+      (change)="onImport($event)"
+      class="hidden"
+    />
+  </label>
+</div>

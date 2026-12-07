@@ -1,6 +1,6 @@
 import {
+  ChangeDetectionStrategy,
   Component,
-  HostListener,
   OnInit,
   computed,
   inject,
@@ -13,8 +13,6 @@ import {
   BatchRuleEntry,
   CategorizationEngineService,
   ProposedRuleDraft,
-  normalizeIban,
-  toCleanMerchantName,
 } from '../../../../core/services/categorization-engine.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import {
@@ -24,6 +22,9 @@ import {
   RulesConfig,
   Transaction,
   getCategoryFullLabel,
+  isValidRegex,
+  normalizeIban,
+  toCleanMerchantName,
 } from '../../../../models';
 import { ModalDialogComponent } from '../../../../shared/components/modal-dialog/modal-dialog.component';
 import {
@@ -31,14 +32,13 @@ import {
   RuleModalCategorizeEvent,
   RuleModalInterAccountEvent,
   RuleTargetAction,
-  isValidRegex,
 } from '../../transactions.models';
 
 @Component({
   selector: 'app-rule-builder-modal',
-  standalone: true,
   imports: [FormsModule, ModalDialogComponent],
   templateUrl: './rule-builder-modal.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RuleBuilderModalComponent implements OnInit {
   private readonly engine = inject(CategorizationEngineService);
@@ -94,11 +94,6 @@ export class RuleBuilderModalComponent implements OnInit {
     }
     this.singleKwIsRegex = false;
     this.clearManualOverridesOnSave = true;
-  }
-
-  @HostListener('document:keydown.escape')
-  onEscape(): void {
-    this.closed.emit();
   }
 
   getCategoryLabel(categoryId: string): string {

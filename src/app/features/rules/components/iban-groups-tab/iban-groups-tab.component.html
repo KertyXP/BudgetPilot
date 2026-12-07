@@ -1,0 +1,219 @@
+<div class="space-y-4">
+  <div
+    class="rounded-2xl border border-teal-100 bg-teal-50/70 p-4 text-xs text-teal-900 dark:border-teal-900/60 dark:bg-teal-950/40 dark:text-teal-200"
+  >
+    <p class="font-semibold">What are IBAN groups for?</p>
+    <p class="mt-1 leading-relaxed text-teal-800/90 dark:text-teal-300/90">
+      When a merchant (e.g., a restaurant) changes IBAN or uses multiple accounts, group their IBANs
+      here or directly from the "Transactions" screen by selecting multiple transactions. Their
+      amounts are then consolidated under a single name in the dashboard and grouped view.
+    </p>
+  </div>
+
+  <datalist id="counterparty-ibans-datalist">
+    @for (cp of state.detectedIbans().counterparties; track cp.iban) {
+      <option [value]="cp.iban">{{ cp.label }}</option>
+    }
+  </datalist>
+
+  <!-- Quick group creation form -->
+  <form
+    (ngSubmit)="createIbanGroup()"
+    class="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-12 sm:items-end"
+  >
+    <div class="sm:col-span-4">
+      <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+        Group / Merchant Name
+      </label>
+      <input
+        type="text"
+        name="newGroupName"
+        [ngModel]="newGroupName()"
+        (ngModelChange)="newGroupName.set($event)"
+        placeholder="E.g.: Pizzeria Mario"
+        required
+        class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+      />
+    </div>
+
+    <div class="sm:col-span-6">
+      <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+        IBAN(s) (comma-separated)
+      </label>
+      <input
+        type="text"
+        name="newGroupIbans"
+        list="counterparty-ibans-datalist"
+        [ngModel]="newGroupIbans()"
+        (ngModelChange)="newGroupIbans.set($event)"
+        placeholder="BE11 1111 1111 1111, BE22 2222 2222 2222"
+        required
+        class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-teal-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+      />
+    </div>
+
+    <div class="sm:col-span-2">
+      <button
+        type="submit"
+        [disabled]="state.isSaving() || !newGroupName().trim() || !newGroupIbans().trim()"
+        class="w-full rounded-xl bg-teal-600 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-500 disabled:opacity-50"
+      >
+        Create Group
+      </button>
+    </div>
+  </form>
+
+  @if (ibanGroupRows().length === 0) {
+    <div
+      class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400"
+    >
+      No IBAN groups defined yet. Create one above or select multiple transactions in the
+      <a
+        routerLink="/transactions"
+        class="font-semibold text-teal-600 hover:underline dark:text-teal-400"
+      >
+        Transactions
+      </a>
+      screen.
+    </div>
+  } @else {
+    <div class="space-y-3">
+      @for (row of ibanGroupRows(); track row.group.id) {
+        <div
+          class="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+        >
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div class="min-w-0 flex-1 space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                @if (renamingGroupId() === row.group.id) {
+                  <form
+                    (ngSubmit)="saveRenameGroup(row.group.id)"
+                    class="flex flex-wrap items-center gap-1.5"
+                  >
+                    <input
+                      type="text"
+                      name="renameInput"
+                      [ngModel]="renameGroupName()"
+                      (ngModelChange)="renameGroupName.set($event)"
+                      required
+                      class="rounded-lg border border-teal-400 bg-white px-2.5 py-1 text-xs font-semibold text-slate-900 focus:outline-none dark:bg-slate-950 dark:text-white"
+                    />
+                    <button
+                      type="submit"
+                      [disabled]="state.isSaving() || !renameGroupName().trim()"
+                      class="rounded-lg bg-teal-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-500 disabled:opacity-50"
+                    >
+                      OK
+                    </button>
+                    <button
+                      type="button"
+                      (click)="cancelRenameGroup()"
+                      class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                } @else {
+                  <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+                    {{ row.group.name }}
+                  </h3>
+                }
+                <span
+                  class="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-semibold text-teal-800 dark:bg-teal-950 dark:text-teal-300"
+                >
+                  {{ row.group.ibans.length }} IBAN
+                </span>
+                <span
+                  class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                >
+                  {{ row.txCount }} transaction(s)
+                </span>
+              </div>
+
+              <!-- Member IBANs list -->
+              <div class="flex flex-wrap items-center gap-1.5">
+                @for (iban of row.group.ibans; track iban) {
+                  <span
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[11px] text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  >
+                    {{ iban | ibanFormat }}
+                    <button
+                      type="button"
+                      (click)="removeIbanFromGroup(row.group, iban)"
+                      [disabled]="state.isSaving()"
+                      title="Remove this IBAN from the group"
+                      class="rounded text-slate-400 hover:text-rose-600 disabled:opacity-50 dark:hover:text-rose-400"
+                    >
+                      ×
+                    </button>
+                  </span>
+                }
+              </div>
+
+              <!-- Add another IBAN to the group -->
+              <form
+                (ngSubmit)="addIbanToGroup(row.group.id)"
+                class="flex max-w-md items-center gap-1.5 pt-1"
+              >
+                <input
+                  type="text"
+                  [name]="'addIban_' + row.group.id"
+                  list="counterparty-ibans-datalist"
+                  [ngModel]="addIbanInputs()[row.group.id] || ''"
+                  (ngModelChange)="setAddIbanInput(row.group.id, $event)"
+                  placeholder="Add an IBAN…"
+                  class="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-teal-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                />
+                <button
+                  type="submit"
+                  [disabled]="state.isSaving() || !(addIbanInputs()[row.group.id] || '').trim()"
+                  class="rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-50 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300"
+                >
+                  + IBAN
+                </button>
+              </form>
+            </div>
+
+            <!-- Total amount + actions -->
+            <div class="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
+              <p
+                class="text-base font-bold tabular-nums"
+                [class]="
+                  row.totalSigned >= 0
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-rose-600 dark:text-rose-400'
+                "
+              >
+                {{ row.totalSigned | currency: 'EUR' : 'symbol' : '1.2-2' }}
+              </p>
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <a
+                  routerLink="/transactions"
+                  [queryParams]="{ category: 'all', q: row.group.name }"
+                  class="font-medium text-teal-700 hover:underline dark:text-teal-400"
+                >
+                  View transactions
+                </a>
+                <button
+                  type="button"
+                  (click)="startRenameGroup(row.group)"
+                  class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                >
+                  Rename
+                </button>
+                <button
+                  type="button"
+                  (click)="deleteIbanGroup(row.group)"
+                  [disabled]="state.isSaving()"
+                  class="font-medium text-rose-600 hover:underline dark:text-rose-400"
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+  }
+</div>

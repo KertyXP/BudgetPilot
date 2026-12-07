@@ -125,6 +125,26 @@ export function flattenCategoryTree(nodes: CategoryTreeNode[]): FlatCategoryOpti
 }
 
 /**
+ * Walks up the category parent chain starting from `categoryId` (inclusive),
+ * guarded against cycles. Returns `true` from `visitor` to stop early.
+ */
+function walkCategoryChain(
+  categoryId: string | undefined,
+  catMap: Map<string, Category>,
+  visitor: (cat: Category) => boolean | void,
+): void {
+  if (!categoryId || categoryId === UNCATEGORIZED_ID) return;
+  let curr = catMap.get(categoryId);
+  const visited = new Set<string>();
+
+  while (curr && !visited.has(curr.id)) {
+    visited.add(curr.id);
+    if (visitor(curr) === true) return;
+    curr = curr.parentId ? catMap.get(curr.parentId) : undefined;
+  }
+}
+
+/**
  * Returns the root (level-1) category for `categoryId`
  * by walking up the parent chain (cycle-safe).
  */
@@ -132,18 +152,11 @@ export function getLevel1Category(
   categoryId: string | undefined,
   catMap: Map<string, Category>,
 ): Category | undefined {
-  if (!categoryId || categoryId === UNCATEGORIZED_ID) return undefined;
-  let curr = catMap.get(categoryId);
-  if (!curr) return undefined;
-
-  const visited = new Set<string>([curr.id]);
-  while (curr.parentId) {
-    const parent = catMap.get(curr.parentId);
-    if (!parent || visited.has(parent.id)) break;
-    visited.add(parent.id);
-    curr = parent;
-  }
-  return curr;
+  let root: Category | undefined;
+  walkCategoryChain(categoryId, catMap, (cat) => {
+    root = cat;
+  });
+  return root;
 }
 
 /**
@@ -154,21 +167,11 @@ export function getCategoryFullLabel(
   catMap: Map<string, Category>,
   fallback = 'Uncategorized',
 ): string {
-  if (!categoryId || categoryId === UNCATEGORIZED_ID) return fallback;
-  let curr = catMap.get(categoryId);
-  if (!curr) return fallback;
-
-  const names: string[] = [curr.name];
-  const visited = new Set<string>([curr.id]);
-  while (curr.parentId) {
-    const parent = catMap.get(curr.parentId);
-    if (!parent || visited.has(parent.id)) break;
-    visited.add(parent.id);
-    names.unshift(parent.name);
-    curr = parent;
-  }
-
-  return names.join(' › ');
+  const names: string[] = [];
+  walkCategoryChain(categoryId, catMap, (cat) => {
+    names.unshift(cat.name);
+  });
+  return names.length > 0 ? names.join(' › ') : fallback;
 }
 
 /**
@@ -179,16 +182,15 @@ export function getCategoryEffectiveColor(
   catMap: Map<string, Category>,
   fallback = '#94a3b8',
 ): string {
-  if (!categoryId || categoryId === UNCATEGORIZED_ID) return fallback;
-  let curr = catMap.get(categoryId);
-  const visited = new Set<string>();
-
-  while (curr && !visited.has(curr.id)) {
-    visited.add(curr.id);
-    if (curr.color) return curr.color;
-    curr = curr.parentId ? catMap.get(curr.parentId) : undefined;
-  }
-  return fallback;
+  let found: string | undefined;
+  walkCategoryChain(categoryId, catMap, (cat) => {
+    if (cat.color) {
+      found = cat.color;
+      return true;
+    }
+    return false;
+  });
+  return found ?? fallback;
 }
 
 /**
@@ -229,18 +231,12 @@ export function getCategoryAncestorIds(
   categoryId: string | undefined,
   catMap: Map<string, Category>,
 ): string[] {
-  if (!categoryId) return [];
   const ancestors: string[] = [];
-  const visited = new Set<string>([categoryId]);
-  let curr = catMap.get(categoryId);
-
-  while (curr?.parentId) {
-    const parent = catMap.get(curr.parentId);
-    if (!parent || visited.has(parent.id)) break;
-    visited.add(parent.id);
-    ancestors.push(parent.id);
-    curr = parent;
-  }
+  walkCategoryChain(categoryId, catMap, (cat) => {
+    if (cat.id !== categoryId) {
+      ancestors.push(cat.id);
+    }
+  });
   return ancestors;
 }
 
@@ -251,14 +247,13 @@ export function isInternalTransferCategory(
   categoryId: string | undefined,
   catMap: Map<string, Category>,
 ): boolean {
-  if (!categoryId || categoryId === UNCATEGORIZED_ID) return false;
-  let curr = catMap.get(categoryId);
-  const visited = new Set<string>();
-
-  while (curr && !visited.has(curr.id)) {
-    visited.add(curr.id);
-    if (curr.isInternalTransfer) return true;
-    curr = curr.parentId ? catMap.get(curr.parentId) : undefined;
-  }
-  return false;
+  let matched = false;
+  walkCategoryChain(categoryId, catMap, (cat) => {
+    if (cat.isInternalTransfer) {
+      matched = true;
+      return true;
+    }
+    return false;
+  });
+  return matched;
 }

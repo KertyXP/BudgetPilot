@@ -1,12 +1,12 @@
-import { Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { PeriodMode } from '../../dashboard.models';
 
 @Component({
   selector: 'app-dashboard-period-bar',
-  standalone: true,
   imports: [FormsModule],
   templateUrl: './dashboard-period-bar.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardPeriodBarComponent {
   readonly periodMode = input.required<PeriodMode>();

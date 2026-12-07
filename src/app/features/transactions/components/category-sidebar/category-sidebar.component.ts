@@ -1,8 +1,7 @@
-import { Component, HostListener, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { normalizeSearchText } from '../../../../core/services/categorization-engine.service';
-import { Category, UNCATEGORIZED_ID } from '../../../../models';
+import { Category, UNCATEGORIZED_ID, normalizeSearchText } from '../../../../models';
 import {
   CategoryTreeStatNode,
   INTERACCOUNT_CATEGORY_ID,
@@ -23,9 +22,12 @@ interface CategoryShortcutItem {
 
 @Component({
   selector: 'app-category-sidebar',
-  standalone: true,
   imports: [NgTemplateOutlet, FormsModule],
   templateUrl: './category-sidebar.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(document:keydown.escape)': 'onEscape()',
+  },
 })
 export class CategorySidebarComponent {
   readonly UNCATEGORIZED_ID = UNCATEGORIZED_ID;
@@ -121,7 +123,6 @@ export class CategorySidebarComponent {
     return ids.every((id) => !collapsed.has(id));
   });
 
-  @HostListener('document:keydown.escape')
   onEscape(): void {
     if (this.openCategoryMenu()) {
       this.closeCategoryMenu();

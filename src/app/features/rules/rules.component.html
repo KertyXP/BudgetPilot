@@ -1,0 +1,74 @@
+<div class="space-y-6">
+  <!-- Header + Settings Link -->
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Categorization Rules</h1>
+      <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+        Any change updates <code class="font-mono text-xs">rules.json</code> on Google Drive and
+        automatically recategorizes your transactions.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <a
+        routerLink="/settings"
+        class="inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-950"
+      >
+        Categories & Inter-account →
+      </a>
+      <app-rules-backup-actions exportLabel="Export JSON" importLabel="Import JSON" />
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="flex gap-2 border-b border-slate-200 dark:border-slate-800">
+    <button
+      type="button"
+      (click)="selectTab('iban')"
+      class="border-b-2 px-4 py-2.5 text-sm font-semibold transition"
+      [class]="
+        activeTab() === 'iban'
+          ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
+          : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+      "
+    >
+      IBAN Rules ({{ ibanRuleCount() }})
+    </button>
+    <button
+      type="button"
+      (click)="selectTab('keywords')"
+      class="border-b-2 px-4 py-2.5 text-sm font-semibold transition"
+      [class]="
+        activeTab() === 'keywords'
+          ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
+          : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+      "
+    >
+      Keyword Rules ({{ state.rules().keywordRules.length }})
+    </button>
+    <button
+      type="button"
+      (click)="selectTab('groups')"
+      class="border-b-2 px-4 py-2.5 text-sm font-semibold transition"
+      [class]="
+        activeTab() === 'groups'
+          ? 'border-teal-600 text-teal-600 dark:border-teal-400 dark:text-teal-400'
+          : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+      "
+    >
+      IBAN Groups ({{ state.ibanGroups().length }})
+    </button>
+  </div>
+
+  @if (activeTab() === 'iban') {
+    <app-iban-rules-tab />
+  }
+
+  @if (activeTab() === 'keywords') {
+    <app-keyword-rules-tab />
+  }
+
+  @if (activeTab() === 'groups') {
+    <app-iban-groups-tab />
+  }
+</div>

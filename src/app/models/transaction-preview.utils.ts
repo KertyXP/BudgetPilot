@@ -1,4 +1,5 @@
 import { Transaction } from './transaction.model';
+import { normalizeSearchText } from './text.utils';
 
 export interface TransactionPreviewInfo {
   /** Cleaned bank communication (empty if missing or "PAS DE COMMUNICATION") */
@@ -120,19 +121,7 @@ export function parseTransactionPreview(
     .trim();
 
   // Avoid repeating the exact name already shown as the group or counterparty title
-  const normEq = (a: string, b: string) =>
-    a
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .replace(/\s+/g, ' ')
-      .trim() ===
-    b
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .replace(/\s+/g, ' ')
-      .trim();
+  const normEq = (a: string, b: string) => normalizeSearchText(a) === normalizeSearchText(b);
 
   if (
     extra &&

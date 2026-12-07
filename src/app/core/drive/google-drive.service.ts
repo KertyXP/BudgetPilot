@@ -7,12 +7,12 @@ import {
   DriveFileMetadata,
   DriveLoadedFile,
   DriveProject,
-  IbanGroup,
   ProjectFiles,
   RulesConfig,
   Transaction,
   TransactionsFile,
   createDefaultRulesConfig,
+  normalizeRulesConfig,
 } from '../../models';
 
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
@@ -194,7 +194,7 @@ export class GoogleDriveService {
       this.loadJsonFile<TransactionsFile | Transaction[]>(txMeta.id),
     ]);
 
-    const normalizedRules = this.normalizeRulesConfig(rulesLoaded.data);
+    const normalizedRules = normalizeRulesConfig(rulesLoaded.data);
     const normalizedTransactions = this.normalizeTransactionsData(txLoaded.data);
 
     return {
@@ -431,65 +431,6 @@ export class GoogleDriveService {
 
   private escapeQuery(value: string): string {
     return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-  }
-
-  private normalizeRulesConfig(raw: Partial<RulesConfig> | null | undefined): RulesConfig {
-    const fallback = createDefaultRulesConfig();
-    if (!raw || typeof raw !== 'object') {
-      return fallback;
-    }
-    const categories =
-      Array.isArray(raw.categories) && raw.categories.length > 0
-        ? raw.categories.map((c) => ({
-            ...c,
-            color: c.color || '#94a3b8',
-          }))
-        : fallback.categories;
-
-    const ibanGroups: IbanGroup[] = Array.isArray(raw.ibanGroups)
-      ? raw.ibanGroups
-          .filter((g) => Boolean(g?.id && g?.name?.trim()))
-          .map((g) => {
-            const uniqueIbans = Array.from(
-              new Set(
-                (Array.isArray(g.ibans) ? g.ibans : [])
-                  .map((iban) => (typeof iban === 'string' ? iban.replace(/\s+/g, '').toUpperCase() : ''))
-                  .filter(Boolean),
-              ),
-            );
-            return {
-              id: g.id,
-              name: g.name.trim(),
-              ibans: uniqueIbans,
-            };
-          })
-          .filter((g) => g.ibans.length > 0)
-      : [];
-
-    return {
-      categories,
-      ibanRules: raw.ibanRules && typeof raw.ibanRules === 'object' ? raw.ibanRules : {},
-      keywordRules: Array.isArray(raw.keywordRules) ? raw.keywordRules : [],
-      ignoredTransferRules: Array.isArray(raw.ignoredTransferRules)
-        ? raw.ignoredTransferRules
-        : [],
-      ibanGroups,
-      fileTags: Array.isArray(raw.fileTags)
-        ? raw.fileTags.filter((t) => Boolean(t?.id && t?.name)).map((t) => ({
-            id: t.id,
-            name: t.name,
-            color: t.color || '#6366f1',
-          }))
-        : [],
-      importedFileTags:
-        raw.importedFileTags && typeof raw.importedFileTags === 'object'
-          ? { ...raw.importedFileTags }
-          : {},
-      accountFileTags:
-        raw.accountFileTags && typeof raw.accountFileTags === 'object'
-          ? { ...raw.accountFileTags }
-          : {},
-    };
   }
 
   private normalizeTransactionsData(

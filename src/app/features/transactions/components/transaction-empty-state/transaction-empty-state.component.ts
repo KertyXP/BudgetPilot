@@ -1,12 +1,12 @@
-import { Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { UNCATEGORIZED_ID } from '../../../../models';
 
 @Component({
   selector: 'app-transaction-empty-state',
-  standalone: true,
   imports: [RouterLink],
   templateUrl: './transaction-empty-state.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TransactionEmptyStateComponent {
   readonly UNCATEGORIZED_ID = UNCATEGORIZED_ID;

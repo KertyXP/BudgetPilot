@@ -1,12 +1,20 @@
 import { Injectable } from '@angular/core';
 import {
+  Category,
   IbanGroup,
   IgnoredTransferRule,
   KeywordRule,
   RulesConfig,
   Transaction,
   UNCATEGORIZED_ID,
+  buildIbanGroupMap,
+  formatIban,
+  normalizeIban,
+  normalizeSearchText,
+  toCleanMerchantName,
 } from '../../models';
+
+export { normalizeIban, normalizeSearchText, toCleanMerchantName } from '../../models';
 
 export interface ParetoGroup {
   key: string;
@@ -59,25 +67,6 @@ export interface TransactionTransferEndpoints {
   destinationName?: string;
 }
 
-export function normalizeIban(iban: string | undefined | null): string {
-  if (!iban) return '';
-  return iban.replace(/\s+/g, '').toUpperCase();
-}
-
-/**
- * Normalizes text for keyword search:
- * strips accents/diacritics, converts to lowercase, and collapses spaces.
- */
-export function normalizeSearchText(text: string | undefined | null): string {
-  if (!text) return '';
-  return text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 export function getTransactionTransferEndpoints(tx: Transaction): TransactionTransferEndpoints {
   const ownIban = normalizeIban(tx.accountIban) || undefined;
   const cpIban = normalizeIban(tx.counterpartyIban) || undefined;
@@ -96,17 +85,6 @@ export function getTransactionTransferEndpoints(tx: Transaction): TransactionTra
     sourceName: cpName,
     destinationIban: ownIban,
   };
-}
-
-export function toCleanMerchantName(raw: string): string {
-  const cleaned = raw
-    .replace(/\s+/g, ' ')
-    .replace(/\b(S\.?A\.?|S\.?R\.?L\.?|S\.?P\.?R\.?L\.?|B\.?V\.?|N\.?V\.?|ASBL)\b/gi, '')
-    .trim();
-  if (!cleaned) return '';
-  return cleaned
-    .toLowerCase()
-    .replace(/(^|[\s\-/'])([a-zà-öø-ÿ])/g, (_, sep: string, char: string) => sep + char.toUpperCase());
 }
 
 @Injectable({ providedIn: 'root' })
@@ -364,15 +342,7 @@ export class CategorizationEngineService {
       return [];
     }
 
-    const groupByIban = new Map<string, IbanGroup>();
-    if (ibanGroups && ibanGroups.length > 0) {
-      for (const grp of ibanGroups) {
-        for (const raw of grp.ibans) {
-          const norm = normalizeIban(raw);
-          if (norm) groupByIban.set(norm, grp);
-        }
-      }
-    }
+    const groupByIban = buildIbanGroupMap(ibanGroups);
 
     const bucketMap = new Map<
       string,
@@ -569,6 +539,48 @@ export class CategorizationEngineService {
     const target = normalizeIban(normIban);
     if (!target) return undefined;
     return ibanGroups.find((g) => g.ibans.some((i) => normalizeIban(i) === target));
+  }
+
+  /**
+   * Returns a human-readable explanation of which rule (or manual override)
+   * determined a transaction's current category.
+   */
+  explainCategorization(
+    tx: Transaction,
+    rules: RulesConfig,
+    catMap: Map<string, Category>,
+  ): string {
+    if (tx.manualOverride) {
+      return 'Category manually overridden on this transaction';
+    }
+
+    const normIban = normalizeIban(tx.counterpartyIban);
+    if (normIban) {
+      const directRule = this.findIbanRule(normIban, rules);
+      if (directRule && catMap.has(directRule.categoryId)) {
+        return `IBAN rule (${formatIban(normIban)})`;
+      }
+
+      const grp = this.findIbanGroup(normIban, rules.ibanGroups);
+      if (grp) {
+        for (const sibling of grp.ibans) {
+          const normSibling = normalizeIban(sibling);
+          if (!normSibling || normSibling === normIban) continue;
+          const siblingRule = this.findIbanRule(normSibling, rules);
+          if (siblingRule && catMap.has(siblingRule.categoryId)) {
+            return `Inherited via IBAN group "${grp.name}"`;
+          }
+        }
+      }
+    }
+
+    for (const kw of rules.keywordRules) {
+      if (kw.pattern && catMap.has(kw.categoryId) && this.matchesKeywordRule(tx, kw)) {
+        return `${kw.isRegex ? 'Regex' : 'Keyword'} rule "${kw.pattern}"`;
+      }
+    }
+
+    return 'Uncategorized';
   }
 
   private matchesEndpoint(pattern: string, iban?: string, name?: string): boolean {

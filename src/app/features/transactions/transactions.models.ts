@@ -1,8 +1,4 @@
-import {
-  BatchRuleEntry,
-  normalizeIban,
-  normalizeSearchText,
-} from '../../core/services/categorization-engine.service';
+import { BatchRuleEntry } from '../../core/services/categorization-engine.service';
 import {
   Category,
   CategoryTreeNode,
@@ -12,7 +8,11 @@ import {
   Transaction,
   UNCATEGORIZED_ID,
   formatIsoDateFr,
+  normalizeIban,
+  normalizeSearchText,
 } from '../../models';
+
+export { buildIbanGroupMap, formatIban as formatIbanShort, isValidRegex } from '../../models';
 
 export const INTERACCOUNT_CATEGORY_ID = 'interaccount';
 
@@ -104,11 +104,6 @@ export interface RuleModalInterAccountEvent {
   processedTxIds: string[];
 }
 
-export function formatIbanShort(iban: string): string {
-  const norm = normalizeIban(iban);
-  return norm.replace(/(.{4})(?=.)/g, '$1 ');
-}
-
 export function toggleSetItem<T>(current: Set<T>, item: T): Set<T> {
   const next = new Set(current);
   if (next.has(item)) next.delete(item);
@@ -120,26 +115,6 @@ export function parseOptionalNumber(val: string | number | null): number | null 
   if (val === null || val === '') return null;
   const n = Number(val);
   return Number.isFinite(n) ? n : null;
-}
-
-export function isValidRegex(pattern: string): boolean {
-  try {
-    new RegExp(pattern, 'i');
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function buildIbanGroupMap(ibanGroups: IbanGroup[]): Map<string, IbanGroup> {
-  const map = new Map<string, IbanGroup>();
-  for (const grp of ibanGroups) {
-    for (const iban of grp.ibans) {
-      const norm = normalizeIban(iban);
-      if (norm) map.set(norm, grp);
-    }
-  }
-  return map;
 }
 
 export function collectExpandableCategoryIds(nodes: CategoryTreeStatNode[]): string[] {

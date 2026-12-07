@@ -1,12 +1,10 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { BudgetStateService } from '../../core/services/budget-state.service';
 import {
   CategorizationEngineService,
   ParetoGroup,
-  normalizeIban,
-  normalizeSearchText,
 } from '../../core/services/categorization-engine.service';
 import { ToastService } from '../../core/services/toast.service';
 import { TransactionDetailModalComponent } from '../../shared/components/transaction-detail-modal.component';
@@ -17,8 +15,12 @@ import {
   Transaction,
   UNCATEGORIZED_ID,
   compareTransactionsByDateDesc,
+  deleteCategoryFromConfig,
   getCategoryAncestorIds,
   getCategoryAndDescendantIds,
+  normalizeIban,
+  normalizeSearchText,
+  upsertCategoryInConfig,
 } from '../../models';
 import { CategoryFormModalComponent } from './components/category-form-modal/category-form-modal.component';
 import { CategorySidebarComponent } from './components/category-sidebar/category-sidebar.component';
@@ -58,7 +60,6 @@ export { INTERACCOUNT_CATEGORY_ID } from './transactions.models';
 
 @Component({
   selector: 'app-transactions',
-  standalone: true,
   imports: [
     DecimalPipe,
     RouterLink,
@@ -74,6 +75,7 @@ export { INTERACCOUNT_CATEGORY_ID } from './transactions.models';
     TransactionDetailModalComponent,
   ],
   templateUrl: './transactions.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TransactionsComponent implements OnInit {
   readonly state = inject(BudgetStateService);
@@ -153,6 +155,9 @@ export class TransactionsComponent implements OnInit {
   readonly baseTransactions = computed<Transaction[]>(() => this.state.transactions());
 
   readonly fileTagByTxId = computed<Map<string, FileTag>>(() => {
+    if (this.state.fileTagByTxId) {
+      return this.state.fileTagByTxId();
+    }
     const map = new Map<string, FileTag>();
     for (const tx of this.baseTransactions()) {
       const tag = this.state.getTransactionFileTag(tx);
@@ -162,7 +167,9 @@ export class TransactionsComponent implements OnInit {
   });
 
   readonly ibanGroupByIban = computed<Map<string, IbanGroup>>(() =>
-    buildIbanGroupMap(this.state.ibanGroups()),
+    this.state.ibanGroupByIban
+      ? this.state.ibanGroupByIban()
+      : buildIbanGroupMap(this.state.ibanGroups()),
   );
 
   readonly advancedFilters = computed<TransactionAdvancedFilters>(() => ({
@@ -402,46 +409,22 @@ export class TransactionsComponent implements OnInit {
   }
 
   async onCategoryFormSubmitted(event: CategoryFormSubmitEvent): Promise<void> {
-    const current = this.state.rules();
-    const { editingCategoryId, name, parentId, color, isInternalTransfer } = event;
-
-    let updatedCategories: Category[];
-    if (editingCategoryId) {
-      const forbiddenParents = getCategoryAndDescendantIds(editingCategoryId, current.categories);
-      updatedCategories = current.categories.map((c) => {
-        if (c.id !== editingCategoryId) return c;
-        const next: Category = { ...c, name, color, isInternalTransfer };
-        if (parentId && !forbiddenParents.has(parentId)) next.parentId = parentId;
-        else delete next.parentId;
-        return next;
-      });
-    } else {
-      const prefix = parentId ? `${parentId}-` : '';
-      const slugBase =
-        name
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/^-|-$/g, '') || this.state.generateId('cat');
-      const slug = `${prefix}${slugBase}`;
-      const uniqueId = current.categories.some((c) => c.id === slug)
-        ? `${slug}-${Date.now().toString(36).slice(-4)}`
-        : slug;
-
-      const created: Category = { id: uniqueId, name, color, isInternalTransfer };
-      if (parentId) created.parentId = parentId;
-      updatedCategories = [...current.categories, created];
-    }
-
+    const updatedRules = upsertCategoryInConfig(this.state.rules(), event, (p) =>
+      this.state.generateId(p),
+    );
     const ok = await this.state.updateRulesAndRecategorize(
-      { ...current, categories: updatedCategories },
-      editingCategoryId ? `Category "${name}" updated.` : `Category "${name}" created.`,
+      updatedRules,
+      event.editingCategoryId
+        ? `Category "${event.name}" updated.`
+        : `Category "${event.name}" created.`,
     );
 
     if (ok) {
-      if (parentId) {
-        const toExpand = [parentId, ...getCategoryAncestorIds(parentId, this.state.categoryMap())];
+      if (event.parentId) {
+        const toExpand = [
+          event.parentId,
+          ...getCategoryAncestorIds(event.parentId, this.state.categoryMap()),
+        ];
         this.collapsedParents.update((curr) => {
           const next = new Set(curr);
           for (const id of toExpand) next.delete(id);
@@ -453,31 +436,20 @@ export class TransactionsComponent implements OnInit {
   }
 
   async deleteCategory(cat: Category): Promise<void> {
-    const current = this.state.rules();
-    const idsToRemove = getCategoryAndDescendantIds(cat.id, current.categories);
-    const descendantCount = idsToRemove.size - 1;
+    const { updatedRules, removedIds } = deleteCategoryFromConfig(this.state.rules(), cat.id);
+    const descendantCount = removedIds.size - 1;
     const confirmMsg =
       descendantCount > 0
         ? `Delete category "${cat.name}" and its ${descendantCount} subcategory(ies)?`
         : `Delete category "${cat.name}"?`;
     if (!window.confirm(confirmMsg)) return;
 
-    const updatedIbanRules = { ...current.ibanRules };
-    for (const [iban, target] of Object.entries(updatedIbanRules)) {
-      if (idsToRemove.has(target.categoryId)) delete updatedIbanRules[iban];
-    }
-
     const ok = await this.state.updateRulesAndRecategorize(
-      {
-        ...current,
-        categories: current.categories.filter((c) => !idsToRemove.has(c.id)),
-        ibanRules: updatedIbanRules,
-        keywordRules: current.keywordRules.filter((r) => !idsToRemove.has(r.categoryId)),
-      },
+      updatedRules,
       `Category "${cat.name}" deleted.`,
     );
 
-    if (ok && idsToRemove.has(this.selectedCategory())) {
+    if (ok && removedIds.has(this.selectedCategory())) {
       this.selectedCategory.set('all');
     }
   }

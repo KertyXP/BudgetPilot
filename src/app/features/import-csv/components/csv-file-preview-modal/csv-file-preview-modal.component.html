@@ -1,0 +1,148 @@
+@if (modal(); as m) {
+  <app-modal-dialog
+    maxWidth="5xl"
+    [compact]="true"
+    [customHeader]="true"
+    [showFooter]="false"
+    (closed)="closed.emit()"
+  >
+    <div modalHeader class="flex min-w-0 items-center gap-2.5">
+      @if (m.tag; as tag) {
+        <app-file-tag-badge [tag]="tag" [semibold]="false" />
+      }
+      <h3 class="truncate font-mono text-sm font-semibold text-slate-900 dark:text-white">
+        {{ m.title }}
+      </h3>
+      @if (!m.isLoading && !m.error) {
+        <span class="shrink-0 text-xs text-slate-500 dark:text-slate-400">
+          ({{ parsedTable().rows.length }} row(s))
+        </span>
+      }
+    </div>
+
+    <!-- Toolbar -->
+    @if (!m.isLoading && !m.error) {
+      <div
+        class="-mx-5 -mt-4 mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 dark:border-slate-800 dark:bg-slate-950/40"
+      >
+        <div class="flex items-center gap-2">
+          <div
+            class="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+          >
+            <button
+              type="button"
+              (click)="viewMode.set('table')"
+              class="rounded-md px-2.5 py-1 font-medium transition"
+              [class]="
+                viewMode() === 'table'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+              "
+            >
+              Table
+            </button>
+            <button
+              type="button"
+              (click)="viewMode.set('raw')"
+              class="rounded-md px-2.5 py-1 font-medium transition"
+              [class]="
+                viewMode() === 'raw'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+              "
+            >
+              Raw Text
+            </button>
+          </div>
+
+          @if (viewMode() === 'table') {
+            <input
+              type="search"
+              [ngModel]="searchQuery()"
+              (ngModelChange)="onSearchChange($event)"
+              placeholder="Filter in file (e.g., merchant, amount, date…)"
+              class="w-64 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+            />
+          }
+        </div>
+
+        <button
+          type="button"
+          (click)="copyContent()"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+        >
+          Copy CSV
+        </button>
+      </div>
+    }
+
+    <!-- Body -->
+    @if (m.isLoading) {
+      <div class="flex items-center justify-center gap-3 py-16 text-sm text-slate-500">
+        <span
+          class="h-5 w-5 animate-spin rounded-full border-2 border-indigo-500/30 border-t-indigo-600"
+        ></span>
+        Downloading file from Google Drive…
+      </div>
+    } @else if (m.error) {
+      <div
+        class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
+      >
+        {{ m.error }}
+      </div>
+    } @else if (viewMode() === 'table') {
+      @if (filteredRows().length === 0) {
+        <p class="py-10 text-center text-xs text-slate-500">
+          No rows match "{{ searchQuery() }}".
+        </p>
+      } @else {
+        <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          <table class="min-w-full divide-y divide-slate-200 text-left text-[11px] dark:divide-slate-800">
+            <thead class="sticky top-0 bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              <tr>
+                <th class="px-2.5 py-2 font-semibold text-slate-400">#</th>
+                @for (header of parsedTable().headers; track $index) {
+                  <th class="whitespace-nowrap px-2.5 py-2 font-semibold">{{ header }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
+              @for (row of visibleRows(); track row.lineNumber) {
+                <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <td class="whitespace-nowrap px-2.5 py-1.5 font-mono text-slate-400">
+                    {{ row.lineNumber }}
+                  </td>
+                  @for (cell of row.cells; track $index) {
+                    <td
+                      class="max-w-xs truncate px-2.5 py-1.5 text-slate-700 dark:text-slate-300"
+                      [title]="cell"
+                    >
+                      {{ cell }}
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        @if (filteredRows().length > rowLimit()) {
+          <div class="mt-3 flex items-center justify-center gap-3 text-xs text-slate-500">
+            <span>Showing {{ rowLimit() }} of {{ filteredRows().length }} rows.</span>
+            <button
+              type="button"
+              (click)="rowLimit.set(filteredRows().length)"
+              class="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+            >
+              Show all
+            </button>
+          </div>
+        }
+      }
+    } @else {
+      <pre
+        class="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-4 font-mono text-[11px] leading-relaxed text-slate-800 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"
+      >{{ m.rawText }}</pre>
+    }
+  </app-modal-dialog>
+}

@@ -1,0 +1,168 @@
+<div class="space-y-4">
+  <form
+    (ngSubmit)="saveKeywordRule()"
+    class="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-12 sm:items-end"
+  >
+    <div class="sm:col-span-4">
+      <div class="mb-1 flex items-center justify-between">
+        <label class="text-xs font-medium text-slate-600 dark:text-slate-400">
+          Keyword or regular expression
+        </label>
+        <label class="inline-flex cursor-pointer items-center gap-1 text-[11px] text-slate-500">
+          <input
+            type="checkbox"
+            name="kwIsRegex"
+            [ngModel]="kwIsRegex()"
+            (ngModelChange)="kwIsRegex.set($event)"
+            class="rounded border-slate-300 text-indigo-600"
+          />
+          Regex
+        </label>
+      </div>
+      <input
+        type="text"
+        name="kwPattern"
+        [ngModel]="kwPattern()"
+        (ngModelChange)="kwPattern.set($event)"
+        placeholder="E.g.: DELHAIZE or ^CARREFOUR.*BRUX"
+        required
+        class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+      />
+    </div>
+
+    <div class="sm:col-span-3">
+      <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+        Merchant Name
+      </label>
+      <input
+        type="text"
+        name="kwMerchant"
+        [ngModel]="kwMerchant()"
+        (ngModelChange)="kwMerchant.set($event)"
+        placeholder="E.g.: Delhaize"
+        required
+        class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+      />
+    </div>
+
+    <div class="sm:col-span-3">
+      <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+        Category
+      </label>
+      <select
+        name="kwCategoryId"
+        [ngModel]="kwCategoryId()"
+        (ngModelChange)="kwCategoryId.set($event)"
+        required
+        class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+      >
+        <option value="" disabled>Choose…</option>
+        <option [value]="INTERACCOUNT_RULE_TARGET">Inter-account transaction</option>
+        @for (opt of state.flatCategoryOptions(); track opt.category.id) {
+          <option [value]="opt.category.id">{{ opt.indentedLabel }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="flex gap-2 sm:col-span-2">
+      <button
+        type="submit"
+        [disabled]="state.isSaving() || !kwPattern().trim() || !kwCategoryId()"
+        class="flex-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+      >
+        {{ editingKeywordId() ? 'Update' : 'Add' }}
+      </button>
+      @if (editingKeywordId()) {
+        <button
+          type="button"
+          (click)="cancelEditKeyword()"
+          class="rounded-xl border border-slate-200 px-2.5 py-2 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300"
+        >
+          ×
+        </button>
+      }
+    </div>
+  </form>
+
+  @if (keywordRows().length === 0) {
+    <div
+      class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400"
+    >
+      No keyword rules defined yet.
+    </div>
+  } @else {
+    <div
+      class="overflow-x-auto rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+    >
+      <table class="min-w-full divide-y divide-slate-200 text-left text-xs dark:divide-slate-800">
+        <thead class="bg-slate-50 text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+          <tr>
+            <th class="px-4 py-3 font-semibold">Pattern</th>
+            <th class="px-4 py-3 font-semibold">Mode</th>
+            <th class="px-4 py-3 font-semibold">Merchant</th>
+            <th class="px-4 py-3 font-semibold">Category</th>
+            <th class="px-4 py-3 font-semibold">Matches</th>
+            <th class="px-4 py-3 text-right font-semibold">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+          @for (row of keywordRows(); track row.rule.id) {
+            <tr>
+              <td class="px-4 py-3 font-mono text-slate-800 dark:text-slate-200">
+                {{ row.rule.pattern }}
+              </td>
+              <td class="whitespace-nowrap px-4 py-3">
+                <span
+                  class="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                  [class]="
+                    row.rule.isRegex
+                      ? 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300'
+                      : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                  "
+                >
+                  {{ row.rule.isRegex ? 'Regex' : 'Text' }}
+                </span>
+              </td>
+              <td class="px-4 py-3 font-medium text-slate-900 dark:text-white">
+                {{ row.rule.merchant }}
+              </td>
+              <td class="px-4 py-3">
+                <span
+                  class="inline-flex items-center gap-1.5"
+                  [class.text-rose-600]="!row.categoryValid"
+                  [class.dark:text-rose-400]="!row.categoryValid"
+                >
+                  <span
+                    class="h-2.5 w-2.5 shrink-0 rounded-full"
+                    [style.background-color]="row.categoryColor"
+                  ></span>
+                  {{ row.categoryLabel }}
+                </span>
+              </td>
+              <td class="whitespace-nowrap px-4 py-3 font-mono text-slate-500 dark:text-slate-400">
+                {{ row.matchCount }}
+              </td>
+              <td class="whitespace-nowrap px-4 py-3 text-right">
+                <button
+                  type="button"
+                  (click)="startEditKeyword(row.rule)"
+                  class="mr-2 font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  (click)="deleteKeywordRule(row.rule.id)"
+                  [disabled]="state.isSaving()"
+                  class="font-medium text-rose-600 hover:underline dark:text-rose-400"
+                >
+                  Delete
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

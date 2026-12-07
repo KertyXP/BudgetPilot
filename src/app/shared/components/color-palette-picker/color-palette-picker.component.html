@@ -1,0 +1,17 @@
+<div class="flex flex-wrap items-center gap-1.5">
+  @for (swatch of palette(); track swatch) {
+    <button
+      type="button"
+      (click)="color.set(swatch)"
+      class="rounded-full transition hover:scale-110"
+      [class]="swatchSize() === 'sm' ? 'h-5 w-5' : 'h-6 w-6'"
+      [style.background-color]="swatch"
+      [class.ring-2]="color() === swatch"
+      [class.ring-offset-2]="color() === swatch"
+      [class.ring-slate-900]="color() === swatch"
+      [class.dark:ring-white]="color() === swatch"
+      [class.dark:ring-offset-slate-900]="color() === swatch"
+      [attr.aria-label]="'Color ' + swatch"
+    ></button>
+  }
+</div>

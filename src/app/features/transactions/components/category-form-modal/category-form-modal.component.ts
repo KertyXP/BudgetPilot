@@ -1,4 +1,4 @@
-import { Component, HostListener, OnInit, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, input, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   CATEGORY_COLOR_PALETTE,
@@ -11,9 +11,9 @@ import { CategoryFormSubmitEvent } from '../../transactions.models';
 
 @Component({
   selector: 'app-category-form-modal',
-  standalone: true,
   imports: [FormsModule, ModalDialogComponent],
   templateUrl: './category-form-modal.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CategoryFormModalComponent implements OnInit {
   readonly colorPalette = CATEGORY_COLOR_PALETTE;
@@ -58,11 +58,6 @@ export class CategoryFormModalComponent implements OnInit {
       this.color = '#3b82f6';
       this.isInternalTransfer = false;
     }
-  }
-
-  @HostListener('document:keydown.escape')
-  onEscape(): void {
-    this.closed.emit();
   }
 
   modalTitle(): string {

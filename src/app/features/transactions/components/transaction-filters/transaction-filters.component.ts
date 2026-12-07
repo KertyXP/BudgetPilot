@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { FileTag, formatIsoDateFr } from '../../../../models';
@@ -19,9 +19,9 @@ interface ActiveFilterChip {
 
 @Component({
   selector: 'app-transaction-filters',
-  standalone: true,
   imports: [CurrencyPipe, FormsModule],
   templateUrl: './transaction-filters.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TransactionFiltersComponent {
   readonly categoryLabel = input.required<string>();

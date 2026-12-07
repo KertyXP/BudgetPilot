@@ -1,20 +1,14 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import type { ChartDataset } from 'chart.js';
 import { BudgetStateService } from '../../core/services/budget-state.service';
 import { CategorizationEngineService } from '../../core/services/categorization-engine.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { TransactionDetailModalComponent } from '../../shared/components/transaction-detail-modal.component';
 import {
-  CATEGORY_COLOR_PALETTE,
   FileTag,
   Transaction,
   UNCATEGORIZED_ID,
   compareTransactionsByDateDesc,
-  formatIsoDateFr,
-  getCategoryAndDescendantIds,
-  getCategoryEffectiveColor,
-  getCategoryFullLabel,
   getLevel1Category,
 } from '../../models';
 import { DashboardAccountBreakdownComponent } from './components/dashboard-account-breakdown/dashboard-account-breakdown.component';
@@ -25,6 +19,7 @@ import { DashboardKpiGridComponent } from './components/dashboard-kpi-grid/dashb
 import { DashboardMonthlyChartCardComponent } from './components/dashboard-monthly-chart-card/dashboard-monthly-chart-card.component';
 import { DashboardPeriodBarComponent } from './components/dashboard-period-bar/dashboard-period-bar.component';
 import { DashboardTopCounterpartiesComponent } from './components/dashboard-top-counterparties/dashboard-top-counterparties.component';
+import { DashboardAnalyticsService, PeriodFilterCriteria } from './dashboard-analytics.service';
 import {
   AccountFlowSummary,
   CategorySlice,
@@ -33,15 +28,10 @@ import {
   DashboardTab,
   DonutSliceItem,
   InterAccountSlice,
-  MONTHS_LONG,
   PeriodMode,
   RollingYearWindow,
   TopMerchant,
-  accumulateAccountSummary,
-  buildAverageLineDataset,
-  buildCategoryMonthlyBarDatasets,
   computeRollingMonthWindow,
-  finalizeAccountSummaries,
   formatYearMonthShort,
   shiftYearMonth,
 } from './dashboard.models';
@@ -64,7 +54,6 @@ interface DashboardTabDescriptor {
 
 @Component({
   selector: 'app-dashboard',
-  standalone: true,
   imports: [
     RouterLink,
     DashboardPeriodBarComponent,
@@ -78,10 +67,12 @@ interface DashboardTabDescriptor {
     TransactionDetailModalComponent,
   ],
   templateUrl: './dashboard.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardComponent {
   readonly state = inject(BudgetStateService);
   private readonly engine = inject(CategorizationEngineService);
+  private readonly analytics = inject(DashboardAnalyticsService);
   readonly theme = inject(ThemeService);
   private readonly router = inject(Router);
 
@@ -127,7 +118,8 @@ export class DashboardComponent {
     }
     if (mode === 'custom') {
       return (
-        /^\d{4}-\d{2}-\d{2}$/.test(this.customFrom()) && /^\d{4}-\d{2}-\d{2}$/.test(this.customTo())
+        /^\d{4}-\d{2}-\d{2}$/.test(this.customFrom()) &&
+        /^\d{4}-\d{2}-\d{2}$/.test(this.customTo())
       );
     }
     return false;
@@ -137,32 +129,10 @@ export class DashboardComponent {
     formatYearMonthShort(this.selectedMonth()),
   );
 
-  readonly periodLabel = computed(() => {
-    switch (this.periodMode()) {
-      case 'month': {
-        const [yStr, mStr] = this.selectedMonth().split('-');
-        const m = Number(mStr);
-        return Number.isFinite(m) && m >= 1 && m <= 12
-          ? `${MONTHS_LONG[m - 1]} ${yStr}`
-          : `Month ${this.selectedMonth()}`;
-      }
-      case 'quarter':
-        return `Quarter Q${this.selectedQuarter()} ${this.selectedYear()}`;
-      case 'year':
-        return `Year ${this.selectedYear()}`;
-      case 'last12m_avg': {
-        const win = this.rollingYearWindow();
-        return `Monthly Avg (${formatIsoDateFr(win.from)} → ${formatIsoDateFr(win.to)}, ÷ ${win.monthsDivisor} mo)`;
-      }
-      case 'custom':
-        return `From ${formatIsoDateFr(this.customFrom())} to ${formatIsoDateFr(this.customTo())}`;
-      case 'all':
-      default:
-        return 'All time';
-    }
-  });
-
   readonly fileTagByTxId = computed<Map<string, FileTag>>(() => {
+    if (this.state.fileTagByTxId) {
+      return this.state.fileTagByTxId();
+    }
     const map = new Map<string, FileTag>();
     for (const tx of this.state.transactions()) {
       const tag = this.state.getTransactionFileTag(tx);
@@ -171,13 +141,25 @@ export class DashboardComponent {
     return map;
   });
 
+  private readonly periodCriteria = computed<PeriodFilterCriteria>(() => {
+    const mode = this.periodMode();
+    return {
+      mode,
+      selectedYear: this.selectedYear(),
+      selectedQuarter: this.selectedQuarter(),
+      selectedMonth: this.selectedMonth(),
+      customFrom: this.customFrom(),
+      customTo: this.customTo(),
+      rollingWin: mode === 'last12m_avg' ? this.rollingYearWindow() : null,
+    };
+  });
+
   /** Active transactions (excluding inter-account) filtered by period, sorted by descending date */
   readonly periodTransactions = computed<Transaction[]>(() => {
-    const mode = this.periodMode();
-    const rollingWin = mode === 'last12m_avg' ? this.rollingYearWindow() : null;
+    const criteria = this.periodCriteria();
     return this.state
       .activeTransactions()
-      .filter((tx) => this.matchesSelectedPeriod(tx, mode, rollingWin))
+      .filter((tx) => this.analytics.matchesPeriod(tx, criteria))
       .sort(compareTransactionsByDateDesc);
   });
 
@@ -190,11 +172,10 @@ export class DashboardComponent {
   );
 
   readonly periodInterAccountTransactions = computed<Transaction[]>(() => {
-    const mode = this.periodMode();
-    const rollingWin = mode === 'last12m_avg' ? this.rollingYearWindow() : null;
+    const criteria = this.periodCriteria();
     return this.state
       .interAccountTransactions()
-      .filter((tx) => this.matchesSelectedPeriod(tx, mode, rollingWin))
+      .filter((tx) => this.analytics.matchesPeriod(tx, criteria))
       .sort(compareTransactionsByDateDesc);
   });
 
@@ -238,11 +219,21 @@ export class DashboardComponent {
   });
 
   readonly filteredTransactions = computed<Transaction[]>(() =>
-    this.filterBySelectedCategory(this.periodTransactions()),
+    this.analytics.filterByCategory(
+      this.periodTransactions(),
+      this.selectedCategoryId(),
+      this.state.rules().categories,
+      this.state.categoryMap(),
+    ),
   );
 
   readonly filteredIncomeTransactions = computed<Transaction[]>(() =>
-    this.filterBySelectedCategory(this.periodIncomeTransactions()),
+    this.analytics.filterByCategory(
+      this.periodIncomeTransactions(),
+      this.selectedCategoryId(),
+      this.state.rules().categories,
+      this.state.categoryMap(),
+    ),
   );
 
   readonly interAccountGroupLabelByTxId = computed<Map<string, string>>(() => {
@@ -261,321 +252,101 @@ export class DashboardComponent {
     return list.filter((tx) => labels.get(tx.id) === grp);
   });
 
-  readonly kpis = computed(() => {
-    const list = this.filteredTransactions();
-    const divisor = this.amountDivisor();
-    let totalIncome = 0;
-    let totalExpenses = 0;
-    let categorized = 0;
-    const validIds = new Set(this.state.rules().categories.map((c) => c.id));
+  readonly kpis = computed(() =>
+    this.analytics.computeExpenseKpis(
+      this.filteredTransactions(),
+      this.amountDivisor(),
+      this.state.categoryMap(),
+    ),
+  );
 
-    for (const tx of list) {
-      if (tx.amount >= 0) totalIncome += tx.amount;
-      else totalExpenses += Math.abs(tx.amount);
-      if (tx.categoryId && tx.categoryId !== UNCATEGORIZED_ID && validIds.has(tx.categoryId)) {
-        categorized++;
-      }
-    }
+  readonly incomeKpis = computed(() =>
+    this.analytics.computeIncomeKpis(
+      this.filteredIncomeTransactions(),
+      this.amountDivisor(),
+      this.state.categoryMap(),
+    ),
+  );
 
-    const totalNet = totalIncome - totalExpenses;
-    return {
-      income: totalIncome / divisor,
-      expenses: totalExpenses / divisor,
-      net: totalNet / divisor,
-      totalIncome,
-      totalExpenses,
-      totalNet,
-      savingsRate: totalIncome > 0 ? ((totalIncome - totalExpenses) / totalIncome) * 100 : 0,
-      categorizedPct: list.length > 0 ? (categorized / list.length) * 100 : 100,
-    };
-  });
+  readonly interAccountKpis = computed(() =>
+    this.analytics.computeInterAccountKpis(
+      this.filteredInterAccountTransactions(),
+      this.amountDivisor(),
+    ),
+  );
 
-  readonly incomeKpis = computed(() => {
-    const list = this.filteredIncomeTransactions();
-    const divisor = this.amountDivisor();
-    const validIds = new Set(this.state.rules().categories.map((c) => c.id));
-    let totalIncome = 0;
-    let categorized = 0;
-
-    for (const tx of list) {
-      totalIncome += tx.amount;
-      if (tx.categoryId && tx.categoryId !== UNCATEGORIZED_ID && validIds.has(tx.categoryId)) {
-        categorized++;
-      }
-    }
-
-    const count = list.length;
-    return {
-      income: totalIncome / divisor,
-      totalIncome,
-      count,
-      avgCountPerMonth: count / divisor,
-      avgPerTx: count > 0 ? totalIncome / count : 0,
-      categorizedPct: count > 0 ? (categorized / count) * 100 : 100,
-    };
-  });
-
-  readonly interAccountKpis = computed(() => {
-    const list = this.filteredInterAccountTransactions();
-    const divisor = this.amountDivisor();
-    let totalInflows = 0;
-    let totalOutflows = 0;
-    let inflowCount = 0;
-    let outflowCount = 0;
-
-    for (const tx of list) {
-      if (tx.amount >= 0) {
-        totalInflows += tx.amount;
-        inflowCount++;
-      } else {
-        totalOutflows += Math.abs(tx.amount);
-        outflowCount++;
-      }
-    }
-
-    const totalNet = totalInflows - totalOutflows;
-    return {
-      inflows: totalInflows / divisor,
-      outflows: totalOutflows / divisor,
-      net: totalNet / divisor,
-      totalInflows,
-      totalOutflows,
-      totalNet,
-      count: list.length,
-      inflowCount,
-      outflowCount,
-    };
-  });
-
-  readonly activeKpiCards = computed<DashboardKpiCard[]>(() => {
-    const isAvg = this.isMonthlyAverageMode();
-    switch (this.activeTab()) {
-      case 'income': {
-        const k = this.incomeKpis();
-        return [
-          {
-            id: 'income-total',
-            label: isAvg ? 'Avg. Monthly Income' : 'Total Income',
-            value: k.income,
-            format: 'currency',
-            valueClass: 'text-emerald-600 dark:text-emerald-400',
-            secondaryCurrency: isAvg ? { label: 'Total', amount: k.totalIncome } : undefined,
-          },
-          {
-            id: 'income-count',
-            label: 'Income Count',
-            value: k.count,
-            format: 'integer',
-            valueClass: 'text-slate-900 dark:text-white',
-            secondaryText: isAvg ? `${k.avgCountPerMonth.toFixed(1)} / mo` : undefined,
-          },
-          {
-            id: 'income-avg',
-            label: 'Average per Entry',
-            value: k.count > 0 ? k.avgPerTx : null,
-            format: 'currency',
-            valueClass: 'text-emerald-600 dark:text-emerald-400',
-          },
-          {
-            id: 'income-cat',
-            label: 'Categorized',
-            value: k.categorizedPct,
-            format: 'percent',
-            valueClass: 'text-slate-900 dark:text-white',
-            link:
-              k.categorizedPct < 100
-                ? {
-                    label: 'Complete →',
-                    routerLink: '/transactions',
-                    queryParams: { category: 'uncategorized' },
-                    colorClass: 'text-emerald-600 dark:text-emerald-400',
-                  }
-                : undefined,
-          },
-        ];
-      }
-      case 'interaccount': {
-        const k = this.interAccountKpis();
-        return [
-          {
-            id: 'ic-inflows',
-            label: isAvg ? 'Inter-account Inflows / mo' : 'Inter-account Inflows',
-            value: k.inflows,
-            format: 'currency',
-            prefix: '+',
-            valueClass: 'text-emerald-600 dark:text-emerald-400',
-            secondaryCurrency: isAvg
-              ? { label: 'Total', prefix: '+', amount: k.totalInflows }
-              : undefined,
-          },
-          {
-            id: 'ic-outflows',
-            label: isAvg ? 'Inter-account Outflows / mo' : 'Inter-account Outflows',
-            value: k.outflows,
-            format: 'currency',
-            prefix: '-',
-            valueClass: 'text-sky-600 dark:text-sky-400',
-            secondaryCurrency: isAvg
-              ? { label: 'Total', prefix: '-', amount: k.totalOutflows }
-              : undefined,
-          },
-          {
-            id: 'ic-net',
-            label: isAvg ? 'Net Inter-account / mo' : 'Net Inter-account',
-            value: k.net,
-            format: 'currency',
-            valueClass:
-              k.net >= 0
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-rose-600 dark:text-rose-400',
-            secondaryCurrency: isAvg ? { label: 'Total', amount: k.totalNet } : undefined,
-          },
-          {
-            id: 'ic-count',
-            label: 'Transactions',
-            value: k.count,
-            format: 'integer',
-            valueClass: 'text-slate-900 dark:text-white',
-            secondaryText: `${k.inflowCount} inflow(s) · ${k.outflowCount} outflow(s)`,
-            link: {
-              label: 'Manage rules →',
-              routerLink: '/settings',
-              queryParams: { tab: 'transfers' },
-              colorClass: 'text-sky-600 dark:text-sky-400',
-            },
-          },
-        ];
-      }
-      case 'expenses':
-      default: {
-        const k = this.kpis();
-        return [
-          {
-            id: 'exp-income',
-            label: isAvg ? 'Avg. Monthly Income' : 'Total Income',
-            value: k.income,
-            format: 'currency',
-            valueClass: 'text-emerald-600 dark:text-emerald-400',
-            secondaryCurrency: isAvg ? { label: 'Total', amount: k.totalIncome } : undefined,
-          },
-          {
-            id: 'exp-expenses',
-            label: isAvg ? 'Avg. Monthly Expenses' : 'Total Expenses',
-            value: k.expenses,
-            format: 'currency',
-            valueClass: 'text-rose-600 dark:text-rose-400',
-            secondaryCurrency: isAvg ? { label: 'Total', amount: k.totalExpenses } : undefined,
-          },
-          {
-            id: 'exp-net',
-            label: isAvg ? 'Avg. Monthly Net' : 'Net Balance',
-            value: k.net,
-            format: 'currency',
-            valueClass:
-              k.net >= 0
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-rose-600 dark:text-rose-400',
-            secondaryCurrency: isAvg ? { label: 'Total', amount: k.totalNet } : undefined,
-          },
-          {
-            id: 'exp-savings',
-            label: 'Savings Rate',
-            value: k.income > 0 ? k.savingsRate : null,
-            format: 'percent',
-            digitsInfo: '1.1-1',
-            valueClass:
-              k.savingsRate >= 0
-                ? 'text-indigo-600 dark:text-indigo-400'
-                : 'text-rose-600 dark:text-rose-400',
-          },
-          {
-            id: 'exp-cat',
-            label: 'Categorized',
-            value: k.categorizedPct,
-            format: 'percent',
-            valueClass: 'text-slate-900 dark:text-white',
-            link:
-              k.categorizedPct < 100
-                ? {
-                    label: 'Complete →',
-                    routerLink: '/transactions',
-                    queryParams: { category: 'uncategorized' },
-                    colorClass: 'text-indigo-600 dark:text-indigo-400',
-                  }
-                : undefined,
-          },
-        ];
-      }
-    }
-  });
+  readonly activeKpiCards = computed<DashboardKpiCard[]>(() =>
+    this.analytics.buildKpiCards(
+      this.activeTab(),
+      this.isMonthlyAverageMode(),
+      this.kpis(),
+      this.incomeKpis(),
+      this.interAccountKpis(),
+    ),
+  );
 
   readonly incomeAccountBreakdown = computed<AccountFlowSummary[]>(() =>
-    this.buildAccountBreakdown(this.filteredIncomeTransactions()),
+    this.analytics.buildAccountBreakdown(
+      this.filteredIncomeTransactions(),
+      this.fileTagByTxId(),
+      this.amountDivisor(),
+    ),
   );
 
   readonly interAccountAccountBreakdown = computed<AccountFlowSummary[]>(() =>
-    this.buildAccountBreakdown(this.filteredInterAccountTransactions()),
+    this.analytics.buildAccountBreakdown(
+      this.filteredInterAccountTransactions(),
+      this.fileTagByTxId(),
+      this.amountDivisor(),
+    ),
   );
 
   readonly expenseSlices = computed<CategorySlice[]>(() =>
-    this.buildCategorySlices(this.periodTransactions().filter((tx) => tx.amount < 0)),
+    this.analytics.buildCategorySlices(
+      this.periodTransactions().filter((tx) => tx.amount < 0),
+      this.state.categoryMap(),
+      this.chartLevel(),
+      this.amountDivisor(),
+    ),
   );
 
   readonly incomeSlices = computed<CategorySlice[]>(() =>
-    this.buildCategorySlices(this.periodIncomeTransactions()),
+    this.analytics.buildCategorySlices(
+      this.periodIncomeTransactions(),
+      this.state.categoryMap(),
+      this.chartLevel(),
+      this.amountDivisor(),
+    ),
   );
 
-  readonly interAccountSlices = computed<InterAccountSlice[]>(() => {
-    const list = this.periodInterAccountTransactions();
-    const divisor = this.amountDivisor();
-    const labels = this.interAccountGroupLabelByTxId();
-    const grouped = new Map<
-      string,
-      { inflows: number; outflows: number; volume: number; count: number }
-    >();
-    let grandVolume = 0;
-
-    for (const tx of list) {
-      const label = labels.get(tx.id) ?? this.getInterAccountGroupLabel(tx);
-      const abs = Math.abs(tx.amount);
-      grandVolume += abs;
-      const prev = grouped.get(label);
-      if (prev) {
-        if (tx.amount >= 0) prev.inflows += tx.amount;
-        else prev.outflows += abs;
-        prev.volume += abs;
-        prev.count++;
-      } else {
-        grouped.set(label, {
-          inflows: tx.amount >= 0 ? tx.amount : 0,
-          outflows: tx.amount < 0 ? abs : 0,
-          volume: abs,
-          count: 1,
-        });
-      }
-    }
-
-    return Array.from(grouped.entries())
-      .sort((a, b) => b[1].volume - a[1].volume)
-      .map(([name, data], idx) => ({
-        key: name,
-        name,
-        color: CATEGORY_COLOR_PALETTE[idx % CATEGORY_COLOR_PALETTE.length],
-        totalVolume: Math.round((data.volume / divisor) * 100) / 100,
-        inflows: Math.round((data.inflows / divisor) * 100) / 100,
-        outflows: Math.round((data.outflows / divisor) * 100) / 100,
-        net: Math.round(((data.inflows - data.outflows) / divisor) * 100) / 100,
-        count: data.count,
-        sharePct: grandVolume > 0 ? (data.volume / grandVolume) * 100 : 0,
-      }));
-  });
+  readonly interAccountSlices = computed<InterAccountSlice[]>(() =>
+    this.analytics.buildInterAccountSlices(
+      this.periodInterAccountTransactions(),
+      this.interAccountGroupLabelByTxId(),
+      this.amountDivisor(),
+    ),
+  );
 
   readonly activeSubcategoryBreakdown = computed<CategorySlice[]>(() =>
-    this.buildSubcategoryBreakdown(this.periodTransactions().filter((tx) => tx.amount < 0)),
+    this.analytics.buildSubcategoryBreakdown(
+      this.periodTransactions().filter((tx) => tx.amount < 0),
+      this.activeLevel1Id(),
+      this.chartLevel(),
+      this.state.rules().categories,
+      this.state.categoryMap(),
+      this.amountDivisor(),
+    ),
   );
 
   readonly activeIncomeSubcategoryBreakdown = computed<CategorySlice[]>(() =>
-    this.buildSubcategoryBreakdown(this.periodIncomeTransactions()),
+    this.analytics.buildSubcategoryBreakdown(
+      this.periodIncomeTransactions(),
+      this.activeLevel1Id(),
+      this.chartLevel(),
+      this.state.rules().categories,
+      this.state.categoryMap(),
+      this.amountDivisor(),
+    ),
   );
 
   readonly monthlyGroupingLevel = computed<1 | 2>(() =>
@@ -587,23 +358,31 @@ export class DashboardComponent {
   );
 
   readonly monthlyLabels = computed<string[]>(() =>
-    this.extractSortedMonths(this.filteredTransactions()),
+    this.analytics.extractSortedMonths(this.filteredTransactions()),
   );
 
   readonly incomeMonthlyLabels = computed<string[]>(() =>
-    this.extractSortedMonths(this.filteredIncomeTransactions()),
+    this.analytics.extractSortedMonths(this.filteredIncomeTransactions()),
   );
 
   readonly interAccountMonthlyLabels = computed<string[]>(() =>
-    this.extractSortedMonths(this.filteredInterAccountTransactions()),
+    this.analytics.extractSortedMonths(this.filteredInterAccountTransactions()),
   );
 
   readonly topMerchants = computed<TopMerchant[]>(() =>
-    this.buildTopCounterparties(this.filteredTransactions().filter((tx) => tx.amount < 0)),
+    this.analytics.buildTopCounterparties(
+      this.filteredTransactions().filter((tx) => tx.amount < 0),
+      this.amountDivisor(),
+      (iban) => this.state.getIbanGroupForIban(iban),
+    ),
   );
 
   readonly topIncomeSources = computed<TopMerchant[]>(() =>
-    this.buildTopCounterparties(this.filteredIncomeTransactions()),
+    this.analytics.buildTopCounterparties(
+      this.filteredIncomeTransactions(),
+      this.amountDivisor(),
+      (iban) => this.state.getIbanGroupForIban(iban),
+    ),
   );
 
   readonly activeFilterBanner = computed(() => {
@@ -671,207 +450,48 @@ export class DashboardComponent {
     }
 
     const parentId = this.activeLevel1Id();
-    if (tab === 'income') {
-      return {
-        title: isAvg ? 'Avg. Monthly Income by Category' : 'Income by Category',
-        subtitle: 'Click a slice to filter · custom colors',
-        emptyMessage: 'No income in this period.',
-        slices: toDonutItems(this.incomeSlices()),
-        selectedId: this.selectedCategoryId(),
-        highlightedParentId: parentId,
-        accent: 'emerald' as DashboardAccent,
-        amountPrefix: '+',
-        showLevelToggle: true,
-        subcategories: toDonutItems(this.activeIncomeSubcategoryBreakdown()),
-        subcategoryParentLabel: parentId ? this.categoryLabel(parentId) : null,
-      };
-    }
-
+    const isIncome = tab === 'income';
     return {
-      title: isAvg ? 'Avg. Monthly Expenses by Category' : 'Expenses by Category',
+      title: isIncome
+        ? isAvg
+          ? 'Avg. Monthly Income by Category'
+          : 'Income by Category'
+        : isAvg
+          ? 'Avg. Monthly Expenses by Category'
+          : 'Expenses by Category',
       subtitle: 'Click a slice to filter · custom colors',
-      emptyMessage: 'No expenses in this period.',
-      slices: toDonutItems(this.expenseSlices()),
+      emptyMessage: isIncome ? 'No income in this period.' : 'No expenses in this period.',
+      slices: toDonutItems(isIncome ? this.incomeSlices() : this.expenseSlices()),
       selectedId: this.selectedCategoryId(),
       highlightedParentId: parentId,
-      accent: 'indigo' as DashboardAccent,
-      amountPrefix: '',
+      accent: (isIncome ? 'emerald' : 'indigo') as DashboardAccent,
+      amountPrefix: isIncome ? '+' : '',
       showLevelToggle: true,
-      subcategories: toDonutItems(this.activeSubcategoryBreakdown()),
+      subcategories: toDonutItems(
+        isIncome ? this.activeIncomeSubcategoryBreakdown() : this.activeSubcategoryBreakdown(),
+      ),
       subcategoryParentLabel: parentId ? this.categoryLabel(parentId) : null,
     };
   });
 
-  readonly activeMonthlyChartConfig = computed(() => {
-    const tab = this.activeTab();
-    const isAvg = this.isMonthlyAverageMode();
-    const catMap = this.state.categoryMap();
-    const groupLevel = this.monthlyGroupingLevel();
-    const groupingLabel = this.monthlyGroupingLabel();
-
-    if (tab === 'interaccount') {
-      const months = this.interAccountMonthlyLabels();
-      const kpi = this.interAccountKpis();
-      const inflowsByMonth = new Map<string, number>();
-      const outflowsByMonth = new Map<string, number>();
-
-      for (const tx of this.filteredInterAccountTransactions()) {
-        const ym = tx.date.slice(0, 7);
-        if (tx.amount >= 0) inflowsByMonth.set(ym, (inflowsByMonth.get(ym) ?? 0) + tx.amount);
-        else outflowsByMonth.set(ym, (outflowsByMonth.get(ym) ?? 0) + Math.abs(tx.amount));
-      }
-
-      const datasets: ChartDataset<'bar' | 'line', number[]>[] = [
-        {
-          type: 'bar',
-          label: 'Inter-account inflows',
-          data: months.map((m) => Math.round((inflowsByMonth.get(m) ?? 0) * 100) / 100),
-          backgroundColor: '#10b981',
-          borderRadius: 4,
-          order: 2,
-        },
-        {
-          type: 'bar',
-          label: 'Inter-account outflows',
-          data: months.map((m) => Math.round((outflowsByMonth.get(m) ?? 0) * 100) / 100),
-          backgroundColor: '#0284c7',
-          borderRadius: 4,
-          order: 2,
-        },
-      ];
-
-      if (isAvg) {
-        if (kpi.inflows > 0) {
-          datasets.push(
-            buildAverageLineDataset('Avg. inflows / mo', months, kpi.inflows, '#059669'),
-          );
-        }
-        if (kpi.outflows > 0) {
-          datasets.push(
-            buildAverageLineDataset('Avg. outflows / mo', months, kpi.outflows, '#0369a1'),
-          );
-        }
-      }
-
-      return {
-        title: 'Monthly Inter-account Flow Trend',
-        subtitle: 'Monthly inter-account inflows vs. outflows',
-        emptyMessage: 'No monthly data in this period.',
-        labels: months,
-        datasets,
-        stacked: false,
-      };
-    }
-
-    if (tab === 'income') {
-      const months = this.incomeMonthlyLabels();
-      const kpi = this.incomeKpis();
-      const datasets: ChartDataset<'bar' | 'line', number[]>[] = [
-        ...buildCategoryMonthlyBarDatasets(
-          this.filteredIncomeTransactions(),
-          months,
-          catMap,
-          groupLevel,
-          'income',
-          '#10b981',
-        ),
-        ...(isAvg && kpi.income > 0
-          ? [
-              buildAverageLineDataset(
-                'Avg. income / mo',
-                months,
-                kpi.income,
-                '#059669',
-                'avg-income-line',
-              ),
-            ]
-          : []),
-      ];
-
-      return {
-        title: 'Monthly Income Trend',
-        subtitle: isAvg
-          ? `Stacked bars (${groupingLabel}) by category + dashed monthly average`
-          : `Stacked bars (${groupingLabel}) in category colors`,
-        emptyMessage: 'No monthly income in this period.',
-        labels: months,
-        datasets,
-        stacked: true,
-      };
-    }
-
-    const months = this.monthlyLabels();
-    const txs = this.filteredTransactions();
-    const kpi = this.kpis();
-    const incomeByMonth = new Map<string, number>();
-    const expenseTxs: Transaction[] = [];
-
-    for (const tx of txs) {
-      if (tx.amount >= 0) {
-        const ym = tx.date.slice(0, 7);
-        incomeByMonth.set(ym, (incomeByMonth.get(ym) ?? 0) + tx.amount);
-      } else {
-        expenseTxs.push(tx);
-      }
-    }
-
-    const barDatasets = buildCategoryMonthlyBarDatasets(
-      expenseTxs,
-      months,
-      catMap,
-      groupLevel,
-      'expenses',
-      '#cbd5e1',
-    );
-    const incomeDataset: ChartDataset<'line', number[]> = {
-      type: 'line',
-      label: 'Income',
-      data: months.map((m) => Math.round((incomeByMonth.get(m) ?? 0) * 100) / 100),
-      borderColor: '#10b981',
-      backgroundColor: '#10b981',
-      borderWidth: 2.5,
-      pointRadius: 3.5,
-      pointHoverRadius: 5,
-      tension: 0.25,
-      fill: false,
-      stack: 'income-line',
-      order: 1,
-    };
-
-    const avgLineDatasets: ChartDataset<'line', number[]>[] = isAvg
-      ? [
-          buildAverageLineDataset(
-            'Avg. expenses / mo',
-            months,
-            kpi.expenses,
-            '#f43f5e',
-            'avg-expenses-line',
-          ),
-          ...(kpi.income > 0
-            ? [
-                buildAverageLineDataset(
-                  'Avg. income / mo',
-                  months,
-                  kpi.income,
-                  '#059669',
-                  'avg-income-line',
-                ),
-              ]
-            : []),
-        ]
-      : [];
-
-    return {
-      title: 'Monthly Expenses & Income Trend',
-      subtitle: isAvg
-        ? `Stacked bars (${groupingLabel}) in category colors + dashed monthly averages`
-        : `Stacked bars (${groupingLabel}) in category colors + green income line`,
-      emptyMessage: 'No monthly data in this period.',
-      labels: months,
-      datasets: [...barDatasets, incomeDataset, ...avgLineDatasets],
-      stacked: true,
-    };
-  });
+  readonly activeMonthlyChartConfig = computed(() =>
+    this.analytics.buildMonthlyChartConfig({
+      tab: this.activeTab(),
+      isAvg: this.isMonthlyAverageMode(),
+      catMap: this.state.categoryMap(),
+      groupLevel: this.monthlyGroupingLevel(),
+      groupingLabel: this.monthlyGroupingLabel(),
+      expenseMonths: this.monthlyLabels(),
+      incomeMonths: this.incomeMonthlyLabels(),
+      interAccountMonths: this.interAccountMonthlyLabels(),
+      filteredTransactions: this.filteredTransactions(),
+      filteredIncomeTransactions: this.filteredIncomeTransactions(),
+      filteredInterAccountTransactions: this.filteredInterAccountTransactions(),
+      kpis: this.kpis(),
+      incomeKpis: this.incomeKpis(),
+      interAccountKpis: this.interAccountKpis(),
+    }),
+  );
 
   readonly activeTopCounterpartiesConfig = computed(() => {
     const isAvg = this.isMonthlyAverageMode();
@@ -1064,205 +684,5 @@ export class DashboardComponent {
     void this.router.navigate(['/transactions'], {
       queryParams: { category: categoryId },
     });
-  }
-
-  // --- Internal calculation methods ---
-  private matchesSelectedPeriod(
-    tx: Transaction,
-    mode: PeriodMode,
-    rollingWin: RollingYearWindow | null,
-  ): boolean {
-    switch (mode) {
-      case 'all':
-      default:
-        return true;
-      case 'year':
-        return tx.date.startsWith(String(this.selectedYear()));
-      case 'last12m_avg':
-        return rollingWin !== null && tx.date >= rollingWin.from && tx.date <= rollingWin.to;
-      case 'month':
-        return tx.date.startsWith(this.selectedMonth());
-      case 'quarter': {
-        const y = Number(tx.date.slice(0, 4));
-        const m = Number(tx.date.slice(5, 7));
-        return y === this.selectedYear() && Math.floor((m - 1) / 3) + 1 === this.selectedQuarter();
-      }
-      case 'custom':
-        return (
-          (!this.customFrom() || tx.date >= this.customFrom()) &&
-          (!this.customTo() || tx.date <= this.customTo())
-        );
-    }
-  }
-
-  private filterBySelectedCategory(list: Transaction[]): Transaction[] {
-    const catId = this.selectedCategoryId();
-    if (!catId) return list;
-
-    const categories = this.state.rules().categories;
-    if (catId === UNCATEGORIZED_ID) {
-      const validIds = new Set(categories.map((c) => c.id));
-      return list.filter((tx) => !tx.categoryId || !validIds.has(tx.categoryId));
-    }
-
-    const matchingIds = getCategoryAndDescendantIds(catId, categories);
-    return list.filter((tx) => tx.categoryId !== undefined && matchingIds.has(tx.categoryId));
-  }
-
-  private buildAccountBreakdown(list: Transaction[]): AccountFlowSummary[] {
-    const byAccount = new Map<string, AccountFlowSummary>();
-    const tagMap = this.fileTagByTxId();
-    for (const tx of list) {
-      accumulateAccountSummary(byAccount, tx, tagMap.get(tx.id) ?? null);
-    }
-    return finalizeAccountSummaries(byAccount, this.amountDivisor());
-  }
-
-  private buildCategorySlices(list: Transaction[]): CategorySlice[] {
-    const catMap = this.state.categoryMap();
-    const level = this.chartLevel();
-    const divisor = this.amountDivisor();
-    const totals = new Map<string, { total: number; count: number }>();
-    let grandTotal = 0;
-
-    for (const tx of list) {
-      let bucketId = UNCATEGORIZED_ID;
-      if (tx.categoryId && catMap.has(tx.categoryId)) {
-        bucketId =
-          level === 1
-            ? (getLevel1Category(tx.categoryId, catMap)?.id ?? tx.categoryId)
-            : tx.categoryId;
-      }
-
-      const abs = Math.abs(tx.amount);
-      grandTotal += abs;
-      const prev = totals.get(bucketId);
-      if (prev) {
-        prev.total += abs;
-        prev.count++;
-      } else {
-        totals.set(bucketId, { total: abs, count: 1 });
-      }
-    }
-
-    return Array.from(totals.entries())
-      .map(([categoryId, data]) => ({
-        categoryId,
-        name:
-          categoryId === UNCATEGORIZED_ID
-            ? 'Uncategorized'
-            : level === 2
-              ? getCategoryFullLabel(categoryId, catMap)
-              : (catMap.get(categoryId)?.name ?? 'Uncategorized'),
-        color:
-          categoryId === UNCATEGORIZED_ID
-            ? '#cbd5e1'
-            : getCategoryEffectiveColor(categoryId, catMap, '#cbd5e1'),
-        total: Math.round((data.total / divisor) * 100) / 100,
-        count: data.count,
-        sharePct: grandTotal > 0 ? (data.total / grandTotal) * 100 : 0,
-      }))
-      .sort((a, b) => b.total - a.total);
-  }
-
-  private buildSubcategoryBreakdown(list: Transaction[]): CategorySlice[] {
-    if (this.chartLevel() !== 1) return [];
-    const parentId = this.activeLevel1Id();
-    if (!parentId) return [];
-
-    const categories = this.state.rules().categories;
-    const catMap = this.state.categoryMap();
-    const divisor = this.amountDivisor();
-    if (!categories.some((c) => c.parentId === parentId)) return [];
-
-    const validSet = getCategoryAndDescendantIds(parentId, categories);
-    const totals = new Map<string, { total: number; count: number }>();
-    let parentTotal = 0;
-
-    for (const tx of list) {
-      if (!tx.categoryId || !validSet.has(tx.categoryId)) continue;
-      const abs = Math.abs(tx.amount);
-      parentTotal += abs;
-      const prev = totals.get(tx.categoryId);
-      if (prev) {
-        prev.total += abs;
-        prev.count++;
-      } else {
-        totals.set(tx.categoryId, { total: abs, count: 1 });
-      }
-    }
-
-    if (totals.size === 0) return [];
-
-    const parentName = catMap.get(parentId)?.name ?? '';
-    const parentPrefix = parentName ? `${parentName} › ` : '';
-
-    return Array.from(totals.entries())
-      .map(([cid, data]) => {
-        const cat = catMap.get(cid);
-        const fullLabel = getCategoryFullLabel(cid, catMap, 'Other');
-        const relativeLabel =
-          parentPrefix && fullLabel.startsWith(parentPrefix)
-            ? fullLabel.slice(parentPrefix.length)
-            : (cat?.name ?? 'Other');
-        return {
-          categoryId: cid,
-          name: cid === parentId ? `${cat?.name ?? 'Category'} (general)` : relativeLabel,
-          color: getCategoryEffectiveColor(cid, catMap, '#94a3b8'),
-          total: Math.round((data.total / divisor) * 100) / 100,
-          count: data.count,
-          sharePct: parentTotal > 0 ? (data.total / parentTotal) * 100 : 0,
-        };
-      })
-      .sort((a, b) => b.total - a.total);
-  }
-
-  private extractSortedMonths(list: Transaction[]): string[] {
-    const months = new Set<string>();
-    for (const tx of list) months.add(tx.date.slice(0, 7));
-    return Array.from(months).sort();
-  }
-
-  private buildTopCounterparties(list: Transaction[]): TopMerchant[] {
-    const divisor = this.amountDivisor();
-    const byMerchant = new Map<string, { total: number; count: number; ibanGroupCount?: number }>();
-
-    for (const tx of list) {
-      const ibanGroup = this.state.getIbanGroupForIban(tx.counterpartyIban);
-      const name =
-        ibanGroup?.name || tx.merchantName?.trim() || tx.counterpartyName?.trim() || 'Unknown';
-      const abs = Math.abs(tx.amount);
-      const prev = byMerchant.get(name);
-      if (prev) {
-        prev.total += abs;
-        prev.count++;
-        if (ibanGroup) {
-          prev.ibanGroupCount = Math.max(prev.ibanGroupCount ?? 0, ibanGroup.ibans.length);
-        }
-      } else {
-        byMerchant.set(name, {
-          total: abs,
-          count: 1,
-          ibanGroupCount: ibanGroup?.ibans.length,
-        });
-      }
-    }
-
-    const sorted = Array.from(byMerchant.entries())
-      .map(([name, data]) => ({
-        name,
-        total: Math.round((data.total / divisor) * 100) / 100,
-        count: data.count,
-        sharePct: 0,
-        ibanGroupCount: data.ibanGroupCount,
-      }))
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 10);
-
-    const maxVal = sorted[0]?.total ?? 1;
-    for (const item of sorted) {
-      item.sharePct = Math.max(4, (item.total / maxVal) * 100);
-    }
-    return sorted;
   }
 }

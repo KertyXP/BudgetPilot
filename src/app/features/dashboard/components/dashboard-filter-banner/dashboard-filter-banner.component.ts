@@ -1,10 +1,10 @@
-import { Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { DashboardAccent } from '../../dashboard.models';
 
 @Component({
   selector: 'app-dashboard-filter-banner',
-  standalone: true,
   templateUrl: './dashboard-filter-banner.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardFilterBannerComponent {
   readonly prefixLabel = input<string>('Active category filter:');

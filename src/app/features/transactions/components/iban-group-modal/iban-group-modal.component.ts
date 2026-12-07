@@ -1,26 +1,27 @@
-import { Component, HostListener, OnInit, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
+  IbanGroup,
+  Transaction,
+  buildIbanGroupMap,
   normalizeIban,
   normalizeSearchText,
   toCleanMerchantName,
-} from '../../../../core/services/categorization-engine.service';
-import { IbanGroup, Transaction } from '../../../../models';
+} from '../../../../models';
 import { ModalDialogComponent } from '../../../../shared/components/modal-dialog/modal-dialog.component';
+import { IbanFormatPipe } from '../../../../shared/pipes';
 import {
   IbanGroupModalMode,
   IbanGroupSubmitEvent,
   SelectedIbanPreview,
-  buildIbanGroupMap,
-  formatIbanShort,
 } from '../../transactions.models';
 
 @Component({
   selector: 'app-iban-group-modal',
-  standalone: true,
-  imports: [FormsModule, RouterLink, ModalDialogComponent],
+  imports: [FormsModule, RouterLink, ModalDialogComponent, IbanFormatPipe],
   templateUrl: './iban-group-modal.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IbanGroupModalComponent implements OnInit {
   readonly sourceTransactions = input.required<Transaction[]>();
@@ -117,15 +118,6 @@ export class IbanGroupModalComponent implements OnInit {
       this.mode.set('new');
       this.selectedGroupId.set('');
     }
-  }
-
-  @HostListener('document:keydown.escape')
-  onEscape(): void {
-    this.closed.emit();
-  }
-
-  formatIban(iban: string): string {
-    return formatIbanShort(iban);
   }
 
   selectExistingGroup(groupId: string): void {

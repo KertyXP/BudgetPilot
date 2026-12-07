@@ -1,23 +1,24 @@
-import { Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { CurrencyPipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ParetoGroup } from '../../../../core/services/categorization-engine.service';
-import {
-  FileTag,
-  Transaction,
-  TransactionPreviewInfo,
-  compareTransactionsByDateDesc,
-  formatIsoDateFr,
-  parseTransactionPreview,
-} from '../../../../models';
+import { FileTag, Transaction, compareTransactionsByDateDesc } from '../../../../models';
 import { FileTagBadgeComponent } from '../../../../shared/components/file-tag-badge/file-tag-badge.component';
-import { formatIbanShort } from '../../transactions.models';
+import { IbanFormatPipe, IsoDateFrPipe, TxPreviewPipe } from '../../../../shared/pipes';
 
 @Component({
   selector: 'app-transaction-grouped-list',
-  standalone: true,
-  imports: [CurrencyPipe, DecimalPipe, RouterLink, FileTagBadgeComponent],
+  imports: [
+    CurrencyPipe,
+    DecimalPipe,
+    RouterLink,
+    FileTagBadgeComponent,
+    IbanFormatPipe,
+    IsoDateFrPipe,
+    TxPreviewPipe,
+  ],
   templateUrl: './transaction-grouped-list.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TransactionGroupedListComponent {
   readonly groups = input.required<ParetoGroup[]>();
@@ -33,18 +34,6 @@ export class TransactionGroupedListComponent {
   readonly groupIban = output<Transaction[]>();
   readonly markInterAccount = output<ParetoGroup>();
   readonly openDetail = output<Transaction>();
-
-  formatDate(isoDate: string): string {
-    return formatIsoDateFr(isoDate);
-  }
-
-  formatIban(iban: string): string {
-    return formatIbanShort(iban);
-  }
-
-  getPreviewInfo(tx: Transaction, redundantLabel?: string): TransactionPreviewInfo {
-    return parseTransactionPreview(tx, redundantLabel);
-  }
 
   getGroupFileTags(group: ParetoGroup): FileTag[] {
     const map = this.fileTagByTxId();

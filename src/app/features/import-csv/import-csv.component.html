@@ -1,0 +1,93 @@
+<div class="space-y-6">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900 dark:text-white">BNP Paribas Fortis CSV Import</h1>
+    <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
+      Drop one or more CSV exports (<code class="font-mono">;</code> delimiter, UTF-8 or
+      ISO-8859-1). Duplicates are automatically detected by account and sequence number, and each
+      raw file is archived in <code class="font-mono">raw_exports/</code>.
+    </p>
+  </div>
+
+  <!-- Drag & Drop Zone -->
+  <app-csv-drop-zone (filesSelected)="processFiles($event)" />
+
+  <!-- Result after confirmation -->
+  @if (lastImportSummary(); as summary) {
+    <div
+      class="flex flex-col gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-5 dark:border-emerald-800/60 dark:bg-emerald-950/40 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div>
+        <p class="text-sm font-semibold text-emerald-900 dark:text-emerald-200">
+          Import synced to Google Drive
+        </p>
+        <p class="mt-0.5 text-sm text-emerald-800 dark:text-emerald-300">
+          <strong>{{ summary.imported }}</strong> new transaction(s) imported,
+          <strong>{{ summary.duplicates }}</strong> duplicate(s) skipped@if (summary.enriched) {,
+          <strong>{{ summary.enriched }}</strong> transaction(s) enriched (account / file)}.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <a
+          routerLink="/transactions"
+          [queryParams]="{ category: 'uncategorized' }"
+          class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+        >
+          Categorize ({{ state.uncategorizedCount() }})
+        </a>
+        <a
+          routerLink="/dashboard"
+          class="rounded-xl border border-emerald-300 bg-white px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-700 dark:bg-slate-900 dark:text-emerald-200"
+        >
+          View Dashboard
+        </a>
+      </div>
+    </div>
+  }
+
+  <!-- Pre-import preview -->
+  @if (parsedResults().length > 0) {
+    <app-csv-import-preview
+      [parsedResults]="parsedResults()"
+      [pendingFileTags]="pendingFileTags()"
+      [totalNewCount]="totalNewTransactions().length"
+      [totalDuplicates]="totalDuplicates()"
+      [previewTransactions]="previewTransactions()"
+      [fileTags]="state.fileTags()"
+      [fileTagMap]="state.fileTagMap()"
+      [categoryMap]="state.categoryMap()"
+      [isSaving]="state.isSaving()"
+      [legacyMetadataMissingCount]="state.legacyMetadataMissingCount()"
+      (cancelRequested)="clearPreview()"
+      (confirmRequested)="confirmImport()"
+      (previewFileRequested)="openLocalPreview($event)"
+      (pendingTagChanged)="setPendingFileTag($event.fileName, $event.tagId)"
+    />
+  }
+
+  <!-- Raw archives manager -->
+  <app-csv-archives-section
+    [rawArchives]="rawArchives()"
+    [fileTags]="state.fileTags()"
+    [fileTagMap]="state.fileTagMap()"
+    [importedFileTags]="state.importedFileTags()"
+    [isLoadingArchives]="isLoadingArchives()"
+    [isSaving]="state.isSaving()"
+    [isSyncingArchives]="isSyncingArchives()"
+    [reimportingFileId]="reimportingFileId()"
+    [suspectedDuplicateCount]="state.suspectedDuplicateCount()"
+    [legacyMetadataMissingCount]="state.legacyMetadataMissingCount()"
+    (refreshRequested)="loadRawArchives()"
+    (syncAllRequested)="syncAllArchives()"
+    (reimportRequested)="reimportArchive($event)"
+    (previewRequested)="openArchivePreview($event)"
+    (assignTagRequested)="assignArchiveTag($event.fileId, $event.tagId)"
+    (createTagRequested)="createTag($event.name, $event.color)"
+    (deleteTagRequested)="deleteTag($event)"
+  />
+</div>
+
+<!-- CSV Content Preview Modal -->
+<app-csv-file-preview-modal
+  [modal]="filePreviewModal()"
+  (closed)="closeFilePreview()"
+/>

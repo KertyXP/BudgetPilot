@@ -1,204 +1,158 @@
 <div class="space-y-3">
   @for (group of groups(); track group.key; let idx = $index) {
-    @let groupChecked = isGroupFullySelected(group);
-    @let groupPartial = isGroupPartiallySelected(group);
-    <article
-      class="rounded-2xl border bg-white p-4 shadow-xs transition dark:bg-slate-900"
-      [class]="
+  @let groupChecked = isGroupFullySelected(group);
+  @let groupPartial = isGroupPartiallySelected(group);
+  <article class="rounded-2xl border bg-white p-4 shadow-xs transition dark:bg-slate-900" [class]="
         groupChecked
           ? 'border-indigo-400 ring-1 ring-indigo-400/40 dark:border-indigo-500'
           : 'border-slate-200 hover:border-indigo-300 dark:border-slate-800 dark:hover:border-indigo-800'
-      "
-    >
-      <div class="flex items-start gap-3">
-        <!-- Group checkbox -->
-        <div class="pt-1">
-          <input
-            type="checkbox"
-            [checked]="groupChecked"
-            [indeterminate]="groupPartial"
-            (change)="toggleGroupSelection.emit(group)"
-            [attr.aria-label]="'Select group ' + group.displayLabel"
-            class="h-4 w-4 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-          />
-        </div>
+      ">
+    <div class="flex items-start gap-3">
+      <!-- Group checkbox -->
+      <div class="pt-1">
+        <input type="checkbox" [checked]="groupChecked" [indeterminate]="groupPartial"
+          (change)="toggleGroupSelection.emit(group)" [attr.aria-label]="'Select group ' + group.displayLabel"
+          class="h-4 w-4 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+      </div>
 
-        <div class="min-w-0 flex-1">
-          <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-            <div class="min-w-0 space-y-1">
-              <div class="flex flex-wrap items-center gap-2">
-                <span
-                  class="inline-flex h-5 min-w-5 items-center justify-center rounded bg-slate-100 px-1.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                >
-                  #{{ idx + 1 }}
-                </span>
-                <span
-                  class="rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                  [class]="
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <div class="min-w-0 space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span
+                class="inline-flex h-5 min-w-5 items-center justify-center rounded bg-slate-100 px-1.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                #{{ idx + 1 }}
+              </span>
+              <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold" [class]="
                     group.groupType === 'iban_group'
                       ? 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300'
                       : group.groupType === 'iban'
                         ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300'
                         : 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300'
-                  "
-                >
-                  @if (group.groupType === 'iban_group') {
-                    Group · {{ group.ibans?.length || 1 }} IBAN(s)
-                  } @else if (group.groupType === 'iban') {
-                    IBAN
-                  } @else {
-                    Pattern / Card
-                  }
-                </span>
-                <h3 class="truncate text-sm font-bold text-slate-900 dark:text-white">
-                  {{ group.displayLabel }}
-                </h3>
-                @if (group.iban) {
-                  <code
-                    class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                  >
+                  ">
+                @if (group.groupType === 'iban_group') {
+                Group · {{ group.ibans?.length || 1 }} IBAN(s)
+                } @else if (group.groupType === 'iban') {
+                IBAN
+                } @else {
+                Pattern / Card
+                }
+              </span>
+              <h3 class="truncate text-sm font-bold text-slate-900 dark:text-white">
+                {{ group.displayLabel }}
+              </h3>
+              @if (group.iban) {
+              <code
+                class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                     {{ group.iban }}
                   </code>
-                } @else if (group.ibans && group.ibans.length > 0) {
-                  @for (gIban of group.ibans.slice(0, 3); track gIban) {
-                    <code
-                      class="rounded bg-teal-50/80 px-1.5 py-0.5 font-mono text-[10px] text-teal-800 dark:bg-teal-950/60 dark:text-teal-300"
-                    >
-                      {{ formatIban(gIban) }}
+              } @else if (group.ibans && group.ibans.length > 0) {
+              @for (gIban of group.ibans.slice(0, 3); track gIban) {
+              <code
+                class="rounded bg-teal-50/80 px-1.5 py-0.5 font-mono text-[10px] text-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
+                      {{ gIban | ibanFormat }}
                     </code>
-                  }
-                  @if (group.ibans.length > 3) {
-                    <span class="text-[10px] font-semibold text-teal-700 dark:text-teal-400">
-                      +{{ group.ibans.length - 3 }}
-                    </span>
-                  }
-                }
-                @for (fileTag of getGroupFileTags(group); track fileTag.id) {
-                  <app-file-tag-badge [tag]="fileTag" [semibold]="false" />
-                }
-              </div>
-
-              <p class="text-xs text-slate-500 dark:text-slate-400">
-                <strong>{{ group.count }}</strong> transaction(s) · from
-                {{ formatDate(group.dateRange.min) }} to {{ formatDate(group.dateRange.max) }} ·
-                <span class="text-indigo-600 dark:text-indigo-400">
-                  {{ group.sharePct | number: '1.1-1' }}% of volume
-                </span>
-              </p>
+              }
+              @if (group.ibans.length > 3) {
+              <span class="text-[10px] font-semibold text-teal-700 dark:text-teal-400">
+                +{{ group.ibans.length - 3 }}
+              </span>
+              }
+              }
+              @for (fileTag of getGroupFileTags(group); track fileTag.id) {
+              <app-file-tag-badge [tag]="fileTag" [semibold]="false" />
+              }
             </div>
 
-            <div class="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
-              <p
-                class="text-base font-bold tabular-nums"
-                [class]="
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              <strong>{{ group.count }}</strong> transaction(s) · from
+              {{ group.dateRange.min | isoDateFr }} to {{ group.dateRange.max | isoDateFr }} ·
+              <span class="text-indigo-600 dark:text-indigo-400">
+                {{ group.sharePct | number: '1.1-1' }}% of volume
+              </span>
+            </p>
+          </div>
+
+          <div class="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
+            <p class="text-base font-bold tabular-nums" [class]="
                   group.totalSignedAmount >= 0
                     ? 'text-emerald-600 dark:text-emerald-400'
                     : 'text-rose-600 dark:text-rose-400'
-                "
-              >
-                {{ group.totalSignedAmount | currency: 'EUR' : 'symbol' : '1.2-2' }}
-              </p>
+                ">
+              {{ group.totalSignedAmount | currency: 'EUR' : 'symbol' : '1.2-2' }}
+            </p>
 
-              <div class="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  (click)="createRule.emit(group.transactions)"
-                  class="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300 dark:hover:bg-indigo-950"
-                >
-                  Create rule
-                </button>
-                @if (group.groupType === 'iban') {
-                  <button
-                    type="button"
-                    (click)="groupIban.emit(group.transactions)"
-                    [disabled]="isSaving()"
-                    class="rounded-lg bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-700 transition hover:bg-teal-100 disabled:opacity-50 dark:bg-teal-950/70 dark:text-teal-300 dark:hover:bg-teal-950"
-                  >
-                    Group IBAN
-                  </button>
-                } @else if (group.groupType === 'iban_group') {
-                  <a
-                    routerLink="/rules"
-                    [queryParams]="{ tab: 'groups' }"
-                    class="rounded-lg bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-700 transition hover:bg-teal-100 dark:bg-teal-950/70 dark:text-teal-300 dark:hover:bg-teal-950"
-                  >
-                    Manage group
-                  </a>
-                }
-                @if (group.iban) {
-                  <button
-                    type="button"
-                    (click)="markInterAccount.emit(group)"
-                    [disabled]="isSaving()"
-                    class="rounded-lg border border-sky-200 bg-sky-50/70 px-2.5 py-1 text-[11px] font-medium text-sky-700 transition hover:bg-sky-100 disabled:opacity-50 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300 dark:hover:bg-sky-950"
-                  >
-                    Mark inter-account
-                  </button>
-                }
-                <button
-                  type="button"
-                  (click)="toggleExpandedGroup.emit(group.key)"
-                  class="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                >
-                  {{
-                    expandedGroups().has(group.key) ? 'Hide' : 'Transactions (' + group.count + ')'
-                  }}
-                </button>
-              </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" (click)="createRule.emit(group.transactions)"
+                class="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300 dark:hover:bg-indigo-950">
+                Create rule
+              </button>
+              @if (group.groupType === 'iban') {
+              <button type="button" (click)="groupIban.emit(group.transactions)" [disabled]="isSaving()"
+                class="rounded-lg bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-700 transition hover:bg-teal-100 disabled:opacity-50 dark:bg-teal-950/70 dark:text-teal-300 dark:hover:bg-teal-950">
+                Group IBAN
+              </button>
+              } @else if (group.groupType === 'iban_group') {
+              <a routerLink="/rules" [queryParams]="{ tab: 'groups' }"
+                class="rounded-lg bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-700 transition hover:bg-teal-100 dark:bg-teal-950/70 dark:text-teal-300 dark:hover:bg-teal-950">
+                Manage group
+              </a>
+              }
+              @if (group.iban) {
+              <button type="button" (click)="markInterAccount.emit(group)" [disabled]="isSaving()"
+                class="rounded-lg border border-sky-200 bg-sky-50/70 px-2.5 py-1 text-[11px] font-medium text-sky-700 transition hover:bg-sky-100 disabled:opacity-50 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300 dark:hover:bg-sky-950">
+                Mark inter-account
+              </button>
+              }
+              <button type="button" (click)="toggleExpandedGroup.emit(group.key)"
+                class="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+                {{
+                expandedGroups().has(group.key) ? 'Hide' : 'Transactions (' + group.count + ')'
+                }}
+              </button>
             </div>
           </div>
+        </div>
 
-          <!-- Expandable group transaction details -->
-          @if (expandedGroups().has(group.key)) {
-            <div class="mt-3 rounded-xl bg-slate-50 p-2.5 dark:bg-slate-800/60">
-              <ul class="divide-y divide-slate-200/70 dark:divide-slate-700/60">
-                @for (tx of getSortedGroupTransactions(group); track tx.id) {
-                  @let info = getPreviewInfo(tx, group.displayLabel);
-                  <li class="flex items-center gap-2.5 py-1.5 text-xs">
-                    <input
-                      type="checkbox"
-                      [checked]="selectedIds().has(tx.id)"
-                      (change)="toggleSingleTx.emit(tx.id)"
-                      class="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
-                    />
-                    <span
-                      class="min-w-[78px] text-right font-bold tabular-nums"
-                      [class]="
+        <!-- Expandable group transaction details -->
+        @if (expandedGroups().has(group.key)) {
+        <div class="mt-3 rounded-xl bg-slate-50 p-2.5 dark:bg-slate-800/60">
+          <ul class="divide-y divide-slate-200/70 dark:divide-slate-700/60">
+            @for (tx of getSortedGroupTransactions(group); track tx.id) {
+            @let info = tx | txPreview: group.displayLabel;
+            <li class="flex items-center gap-2.5 py-1.5 text-xs">
+              <input type="checkbox" [checked]="selectedIds().has(tx.id)" (change)="toggleSingleTx.emit(tx.id)"
+                class="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600" />
+              <span class="min-w-[78px] text-right font-bold tabular-nums" [class]="
                         tx.amount >= 0
                           ? 'text-emerald-600 dark:text-emerald-400'
                           : 'text-slate-900 dark:text-white'
-                      "
-                    >
-                      {{ tx.amount | currency: tx.currency : 'symbol' : '1.2-2' }}
-                    </span>
-                    <span class="shrink-0 font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                      {{ formatDate(tx.date) }}
-                    </span>
-                    <span class="min-w-0 flex-1 truncate text-slate-700 dark:text-slate-200">
-                      {{ info.communication || info.extra || tx.counterpartyName || tx.details }}
-                    </span>
-                    @if (tx.ignoredTransfer) {
-                      <span
-                        class="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-950/70 dark:text-sky-300"
-                      >
-                        Inter-account
-                      </span>
-                    }
-                    <button
-                      type="button"
-                      (click)="openDetail.emit(tx)"
-                      title="View full transaction details"
-                      class="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-slate-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-indigo-400"
-                    >
-                      Details
-                    </button>
-                  </li>
-                }
-              </ul>
-            </div>
-          }
+                      ">
+                {{ tx.amount | currency: tx.currency : 'symbol' : '1.2-2' }}
+              </span>
+              <span class="shrink-0 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                {{ tx.date | isoDateFr }}
+              </span>
+              <span class="min-w-0 flex-1 truncate text-slate-700 dark:text-slate-200">
+                {{ info.communication || info.extra || tx.counterpartyName || tx.details }}
+              </span>
+              @if (tx.ignoredTransfer) {
+              <span
+                class="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-950/70 dark:text-sky-300">
+                Inter-account
+              </span>
+              }
+              <button type="button" (click)="openDetail.emit(tx)" title="View full transaction details"
+                class="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-slate-300 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-indigo-400">
+                Details
+              </button>
+            </li>
+            }
+          </ul>
         </div>
+        }
       </div>
-    </article>
+    </div>
+  </article>
   }
 </div>

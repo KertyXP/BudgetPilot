@@ -317,7 +317,7 @@ export function buildAverageLineDataset(
   value: number,
   color: string,
   stack?: string,
-): ChartDataset<'line', number[]> {
+): ChartDataset<'bar' | 'line', number[]> {
   const rounded = Math.round(value * 100) / 100;
   return {
     type: 'line' as const,

@@ -1,13 +1,13 @@
-import { Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { DashboardAccent, TopMerchant } from '../../dashboard.models';
 
 @Component({
   selector: 'app-dashboard-top-counterparties',
-  standalone: true,
   imports: [CurrencyPipe, RouterLink],
   templateUrl: './dashboard-top-counterparties.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardTopCounterpartiesComponent {
   readonly title = input.required<string>();

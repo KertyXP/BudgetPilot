@@ -1,31 +1,32 @@
-import { Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { normalizeIban } from '../../../../core/services/categorization-engine.service';
 import {
   Category,
   FileTag,
   FlatCategoryOption,
   IbanGroup,
   Transaction,
-  TransactionPreviewInfo,
   UNCATEGORIZED_ID,
-  formatIsoDateFr,
   getCategoryEffectiveColor,
-  parseTransactionPreview,
+  normalizeIban,
 } from '../../../../models';
 import { FileTagBadgeComponent } from '../../../../shared/components/file-tag-badge/file-tag-badge.component';
-import {
-  InlineCategoryOverrideEvent,
-  RowCheckboxClickEvent,
-  formatIbanShort,
-} from '../../transactions.models';
+import { IbanFormatPipe, IsoDateFrPipe, TxPreviewPipe } from '../../../../shared/pipes';
+import { InlineCategoryOverrideEvent, RowCheckboxClickEvent } from '../../transactions.models';
 
 @Component({
   selector: 'app-transaction-list',
-  standalone: true,
-  imports: [CurrencyPipe, FormsModule, FileTagBadgeComponent],
+  imports: [
+    CurrencyPipe,
+    FormsModule,
+    FileTagBadgeComponent,
+    IbanFormatPipe,
+    IsoDateFrPipe,
+    TxPreviewPipe,
+  ],
   templateUrl: './transaction-list.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TransactionListComponent {
   readonly UNCATEGORIZED_ID = UNCATEGORIZED_ID;
@@ -48,18 +49,6 @@ export class TransactionListComponent {
   readonly createRule = output<Transaction>();
   readonly showMore = output<void>();
   readonly showAll = output<void>();
-
-  formatDate(isoDate: string): string {
-    return formatIsoDateFr(isoDate);
-  }
-
-  formatIban(iban: string): string {
-    return formatIbanShort(iban);
-  }
-
-  getPreviewInfo(tx: Transaction): TransactionPreviewInfo {
-    return parseTransactionPreview(tx);
-  }
 
   getIbanGroup(iban?: string | null): IbanGroup | null {
     const norm = normalizeIban(iban);

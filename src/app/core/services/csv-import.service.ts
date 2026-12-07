@@ -1,7 +1,12 @@
 import { Injectable } from '@angular/core';
 import Papa from 'papaparse';
-import { Transaction } from '../../models';
-import { normalizeIban } from './categorization-engine.service';
+import {
+  Transaction,
+  buildLegacySeqKey,
+  buildTransactionContentKey,
+  detectCsvDelimiter,
+  normalizeIban,
+} from '../../models';
 
 export interface ParsedCsvFileResult {
   fileName: string;
@@ -12,6 +17,16 @@ export interface ParsedCsvFileResult {
   newTransactions: Transaction[];
   duplicateCount: number;
   warnings: string[];
+}
+
+export interface CsvPreviewRow {
+  lineNumber: number;
+  cells: string[];
+}
+
+export interface CsvPreviewTable {
+  headers: string[];
+  rows: CsvPreviewRow[];
 }
 
 interface ColumnMapping {
@@ -68,7 +83,7 @@ export class CsvImportService {
       };
     }
 
-    const delimiter = this.detectDelimiter(cleanedText);
+    const delimiter = detectCsvDelimiter(cleanedText);
     const parsed = Papa.parse<Record<string, string>>(cleanedText, {
       header: true,
       delimiter,
@@ -180,10 +195,8 @@ export class CsvImportService {
     let duplicateCount = 0;
 
     for (const tx of parsedTransactions) {
-      const seqDateAmtKey = tx.sequenceNumber
-        ? `${tx.sequenceNumber.replace(/\s+/g, '').toUpperCase()}|${tx.date}|${tx.amount.toFixed(2)}`
-        : null;
-      const contentKey = !tx.sequenceNumber ? this.buildUnnumberedContentKey(tx) : null;
+      const seqDateAmtKey = buildLegacySeqKey(tx);
+      const contentKey = !tx.sequenceNumber ? buildTransactionContentKey(tx) : null;
       const maxLegacyContent = contentKey ? (legacyContentCounts.get(contentKey) ?? 0) : 0;
       const usedLegacyContent = contentKey
         ? (consumedLegacyContentCounts.get(contentKey) ?? 0)
@@ -225,7 +238,7 @@ export class CsvImportService {
   extractAccountIbansFromCsvText(rawText: string): string[] {
     const cleanedText = rawText.replace(/^\uFEFF/, '').trim();
     if (!cleanedText) return [];
-    const delimiter = this.detectDelimiter(cleanedText);
+    const delimiter = detectCsvDelimiter(cleanedText);
     const parsed = Papa.parse<Record<string, string>>(cleanedText, {
       header: true,
       delimiter,
@@ -241,6 +254,35 @@ export class CsvImportService {
       if (iban) ibans.add(iban);
     }
     return Array.from(ibans);
+  }
+
+  /**
+   * Parses raw CSV text into a generic header/rows table for preview modals.
+   */
+  parseCsvPreviewTable(rawText: string): CsvPreviewTable {
+    const cleaned = rawText.replace(/^\uFEFF/, '').trim();
+    if (!cleaned) {
+      return { headers: [], rows: [] };
+    }
+
+    const delimiter = detectCsvDelimiter(cleaned);
+    const parsed = Papa.parse<string[]>(cleaned, {
+      header: false,
+      delimiter,
+      skipEmptyLines: 'greedy',
+    });
+
+    const data = parsed.data ?? [];
+    if (data.length === 0) {
+      return { headers: [], rows: [] };
+    }
+
+    const headers = data[0].map((h) => h.trim());
+    const rows = data.slice(1).map((cells, idx) => ({
+      lineNumber: idx + 2,
+      cells,
+    }));
+    return { headers, rows };
   }
 
   /**
@@ -384,25 +426,15 @@ export class CsvImportService {
       knownIds.add(tx.id);
 
       if (tx.sequenceNumber) {
-        const normalizedSeq = tx.sequenceNumber.replace(/\s+/g, '').toUpperCase();
-        legacySeqWithDetails.add(`${normalizedSeq}|${tx.date}|${tx.amount.toFixed(2)}`);
+        const seqKey = buildLegacySeqKey(tx);
+        if (seqKey) legacySeqWithDetails.add(seqKey);
       } else {
-        const contentKey = this.buildUnnumberedContentKey(tx);
+        const contentKey = buildTransactionContentKey(tx);
         legacyContentCounts.set(contentKey, (legacyContentCounts.get(contentKey) ?? 0) + 1);
       }
     }
 
     return { knownIds, legacySeqWithDetails, legacyContentCounts };
-  }
-
-  private buildUnnumberedContentKey(tx: Pick<Transaction, 'date' | 'amount' | 'counterpartyIban' | 'counterpartyName' | 'details'>): string {
-    return [
-      tx.date,
-      tx.amount.toFixed(2),
-      normalizeIban(tx.counterpartyIban),
-      tx.counterpartyName.replace(/\s+/g, ' ').trim().toUpperCase(),
-      tx.details.replace(/\s+/g, ' ').trim().toUpperCase(),
-    ].join('|');
   }
 
   parseEuropeanAmount(raw: string): number | null {
@@ -500,13 +532,6 @@ export class CsvImportService {
       const latin = new TextDecoder('windows-1252').decode(buffer);
       return { text: latin, encoding: 'ISO-8859-1 / Windows-1252' };
     }
-  }
-
-  private detectDelimiter(text: string): string {
-    const firstLine = text.split(/\r?\n/, 1)[0] ?? '';
-    const semicolons = (firstLine.match(/;/g) ?? []).length;
-    const commas = (firstLine.match(/,/g) ?? []).length;
-    return semicolons >= commas ? ';' : ',';
   }
 
   private resolveColumnMapping(headers: string[]): ColumnMapping {

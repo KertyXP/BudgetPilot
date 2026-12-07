@@ -1,0 +1,249 @@
+<div class="space-y-5">
+  <!-- Explanation -->
+  <div
+    class="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-4 text-xs text-indigo-900 dark:border-indigo-900/60 dark:bg-indigo-950/40 dark:text-indigo-200"
+  >
+    <p class="font-semibold">How do inter-account rules work?</p>
+    <p class="mt-1 leading-relaxed text-indigo-800/90 dark:text-indigo-300/90">
+      Matching transactions are automatically classified as
+      <strong>inter-account transactions</strong>: they appear in the
+      <strong>Inter-account</strong> tab of the dashboard (without skewing your expenses or
+      income) and remain visible in the "Transactions" view. For an outgoing transfer, the
+      <strong>source</strong> is your account (Fortis <code class="font-mono">Numéro de compte</code>)
+      and the <strong>destination</strong> is the counterparty; for an incoming transfer, it's
+      the reverse. Leave one field empty to detect any transfer involving the other account.
+    </p>
+  </div>
+
+  <!-- Autocomplete datalist of detected IBANs -->
+  <datalist id="detected-accounts-datalist">
+    @for (own of state.detectedIbans().own; track own) {
+      <option [value]="own">My account ({{ own }})</option>
+    }
+    @for (cp of state.detectedIbans().counterparties; track cp.iban) {
+      <option [value]="cp.iban">{{ cp.label }}</option>
+    }
+  </datalist>
+
+  <!-- Add / edit inter-account rule form -->
+  <form
+    (ngSubmit)="saveTransferRule()"
+    class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-sm font-bold text-slate-900 dark:text-white">
+        {{ editingTransferId() ? 'Edit Inter-Account Rule' : 'Add Inter-Account Rule' }}
+      </h2>
+      @if (transferSource().trim() || transferDestination().trim()) {
+        <span
+          class="rounded-full px-2.5 py-0.5 text-xs font-semibold"
+          [class]="
+            draftTransferMatchCount() > 0
+              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+              : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+          "
+        >
+          Preview: {{ draftTransferMatchCount() }} matching transaction(s)
+        </span>
+      }
+    </div>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-end">
+      <div class="sm:col-span-3">
+        <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+          Label (optional)
+        </label>
+        <input
+          type="text"
+          name="transferLabel"
+          [ngModel]="transferLabel()"
+          (ngModelChange)="transferLabel.set($event)"
+          placeholder="E.g.: Savings transfers"
+          class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+        />
+      </div>
+
+      <div class="sm:col-span-3">
+        <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+          Source (IBAN or name)
+        </label>
+        <input
+          type="text"
+          name="transferSource"
+          list="detected-accounts-datalist"
+          [ngModel]="transferSource()"
+          (ngModelChange)="transferSource.set($event)"
+          placeholder="Empty = any source"
+          class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+        />
+      </div>
+
+      <div class="sm:col-span-3">
+        <label class="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+          Destination (IBAN or name)
+        </label>
+        <input
+          type="text"
+          name="transferDestination"
+          list="detected-accounts-datalist"
+          [ngModel]="transferDestination()"
+          (ngModelChange)="transferDestination.set($event)"
+          placeholder="Empty = any destination"
+          class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+        />
+      </div>
+
+      <div class="flex gap-2 sm:col-span-3">
+        <button
+          type="submit"
+          [disabled]="
+            state.isSaving() || (!transferSource().trim() && !transferDestination().trim())
+          "
+          class="flex-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+        >
+          {{ editingTransferId() ? 'Update' : 'Add' }}
+        </button>
+        @if (editingTransferId()) {
+          <button
+            type="button"
+            (click)="cancelEditTransfer()"
+            class="rounded-xl border border-slate-200 px-2.5 py-2 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300"
+          >
+            ×
+          </button>
+        }
+      </div>
+    </div>
+
+    <div
+      class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 dark:border-slate-800"
+    >
+      <label
+        class="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300"
+      >
+        <input
+          type="checkbox"
+          name="transferBidirectional"
+          [ngModel]="transferBidirectional()"
+          (ngModelChange)="transferBidirectional.set($event)"
+          class="h-4 w-4 rounded border-slate-300 text-indigo-600"
+        />
+        Bidirectional (also detect reverse direction Destination → Source)
+      </label>
+
+      @if (state.detectedIbans().own.length > 0) {
+        <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span class="text-slate-400">My detected accounts:</span>
+          @for (own of state.detectedIbans().own; track own) {
+            <button
+              type="button"
+              (click)="fillOwnAccount(own)"
+              class="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-700 hover:border-indigo-300 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+              title="Click to fill Source or Destination"
+            >
+              {{ own }}
+            </button>
+          }
+        </div>
+      }
+    </div>
+  </form>
+
+  <!-- Inter-account rules list -->
+  @if (interAccountRules().length === 0) {
+    <div
+      class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400"
+    >
+      No inter-account rules defined. Add your own accounts (savings, joint account…) above to
+      track your inter-account transfers in their dedicated tab.
+    </div>
+  } @else {
+    <div class="space-y-2.5">
+      @for (rule of interAccountRules(); track rule.id) {
+        <div
+          class="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between"
+          [class.opacity-60]="rule.enabled === false"
+        >
+          <div class="min-w-0 space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="inline-flex cursor-pointer items-center">
+                <input
+                  type="checkbox"
+                  [checked]="rule.enabled !== false"
+                  (change)="toggleTransferRule(rule)"
+                  [disabled]="state.isSaving()"
+                  class="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  title="Enable / disable this rule"
+                />
+              </label>
+              @if (rule.label) {
+                <span class="text-sm font-bold text-slate-900 dark:text-white">
+                  {{ rule.label }}
+                </span>
+              }
+              <span
+                class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+              >
+                {{ matchCountByRuleId().get(rule.id) ?? 0 }} transaction(s)
+              </span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              @if (rule.keyword) {
+                <span
+                  class="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                  [class]="
+                    rule.isRegex
+                      ? 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300'
+                      : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                  "
+                >
+                  {{ rule.isRegex ? 'Regex' : 'Keyword' }}
+                </span>
+                <span
+                  class="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  {{ rule.keyword }}
+                </span>
+              } @else {
+                <span
+                  class="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  {{ rule.source || 'Any source' }}
+                </span>
+                <span class="font-bold text-indigo-600 dark:text-indigo-400">
+                  {{ rule.bidirectional ? '↔' : '→' }}
+                </span>
+                <span
+                  class="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  {{ rule.destination || 'Any destination' }}
+                </span>
+              }
+            </div>
+          </div>
+
+          <div class="flex shrink-0 items-center gap-2">
+            @if (!rule.keyword) {
+              <button
+                type="button"
+                (click)="startEditTransfer(rule)"
+                class="rounded-lg px-2.5 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/60"
+              >
+                Edit
+              </button>
+            }
+            <button
+              type="button"
+              (click)="deleteTransferRule(rule.id)"
+              [disabled]="state.isSaving()"
+              class="rounded-lg px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/60"
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      }
+    </div>
+  }
+</div>

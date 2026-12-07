@@ -1,24 +1,35 @@
-export interface Category {
+export interface NamedColoredEntity {
   id: string;
   name: string;
   color: string;
+}
+
+export interface Category extends NamedColoredEntity {
   /** Parent level-1 category ID (absent = level-1 category) */
   parentId?: string;
   icon?: string;
   isInternalTransfer?: boolean;
 }
 
-export interface IbanRuleTarget {
+export interface CategoryUpsertPayload {
+  editingCategoryId: string | null;
+  name: string;
+  parentId?: string;
+  color: string;
+  isInternalTransfer: boolean;
+}
+
+export interface CategorizationRuleTarget {
   merchant: string;
   categoryId: string;
 }
 
-export interface KeywordRule {
+export type IbanRuleTarget = CategorizationRuleTarget;
+
+export interface KeywordRule extends CategorizationRuleTarget {
   id: string;
   pattern: string;
   isRegex: boolean;
-  merchant: string;
-  categoryId: string;
 }
 
 export interface IgnoredTransferRule {
@@ -42,11 +53,7 @@ export interface IgnoredTransferRule {
 /** Semantic alias for an inter-account transaction rule (JSON compatibility preserved on `ignoredTransferRules`) */
 export type InterAccountRule = IgnoredTransferRule;
 
-export interface FileTag {
-  id: string;
-  name: string;
-  color: string;
-}
+export type FileTag = NamedColoredEntity;
 
 export interface IbanGroup {
   id: string;

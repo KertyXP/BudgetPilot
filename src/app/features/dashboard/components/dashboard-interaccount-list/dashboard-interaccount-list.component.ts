@@ -1,14 +1,15 @@
-import { Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { FileTag, Transaction, formatIsoDateFr, parseTransactionPreview } from '../../../../models';
+import { FileTag, Transaction } from '../../../../models';
 import { FileTagBadgeComponent } from '../../../../shared/components/file-tag-badge/file-tag-badge.component';
+import { IsoDateFrPipe, TxPreviewPipe } from '../../../../shared/pipes';
 
 @Component({
   selector: 'app-dashboard-interaccount-list',
-  standalone: true,
-  imports: [CurrencyPipe, RouterLink, FileTagBadgeComponent],
+  imports: [CurrencyPipe, RouterLink, FileTagBadgeComponent, IsoDateFrPipe, TxPreviewPipe],
   templateUrl: './dashboard-interaccount-list.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DashboardInteraccountListComponent {
   readonly transactions = input.required<Transaction[]>();
@@ -20,12 +21,4 @@ export class DashboardInteraccountListComponent {
   readonly transactionSelected = output<Transaction>();
 
   readonly visibleTransactions = computed(() => this.transactions().slice(0, this.maxItems()));
-
-  formatDate(isoDate: string): string {
-    return formatIsoDateFr(isoDate);
-  }
-
-  getPreview(tx: Transaction) {
-    return parseTransactionPreview(tx);
-  }
 }
