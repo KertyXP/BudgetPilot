@@ -37,7 +37,7 @@ interface FilePreviewModalState {
         <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
           Drop one or more CSV exports (<code class="font-mono">;</code> delimiter, UTF-8 or
           ISO-8859-1). Duplicates are automatically detected by account and sequence number,
-          and each raw file is archived in <code class="font-mono">exports_bruts/</code>.
+          and each raw file is archived in <code class="font-mono">raw_exports/</code>.
         </p>
       </div>
 
@@ -321,12 +321,12 @@ interface FilePreviewModalState {
         </div>
       }
 
-      <!-- Archive history in exports_bruts/ + tag categorization -->
+      <!-- Archive history in raw_exports/ + tag categorization -->
       <div class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 class="text-base font-semibold text-slate-900 dark:text-white">
-              CSV Archives in <code class="font-mono text-xs">exports_bruts/</code>
+              CSV Archives in <code class="font-mono text-xs">raw_exports/</code>
             </h2>
             <p class="text-xs text-slate-500 dark:text-slate-400">
               Raw files stored on your Google Drive — organize them with tags and inspect

@@ -196,7 +196,7 @@ import { DriveProject } from '../../models';
             <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                  Google Drive · Budget_App_Projets/
+                  Google Drive · Budget_App_Projects/
                 </p>
                 <h1 class="mt-1 text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl">
                   Your Budget Projects
@@ -253,9 +253,9 @@ import { DriveProject } from '../../models';
                 </h2>
                 <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
                   Automatically creates the folder,
-                  <code class="font-mono">regles.json</code> (with default categories),
+                  <code class="font-mono">rules.json</code> (with default categories),
                   <code class="font-mono">transactions.json</code>, and
-                  <code class="font-mono">exports_bruts/</code>.
+                  <code class="font-mono">raw_exports/</code>.
                 </p>
                 <div class="mt-4 flex flex-col gap-3 sm:flex-row">
                   <input

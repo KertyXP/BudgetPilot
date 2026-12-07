@@ -65,7 +65,7 @@ export interface RulesConfig {
   ibanGroups?: IbanGroup[];
   /** Custom tags (name + color) to categorize imported CSV files */
   fileTags?: FileTag[];
-  /** Drive fileId -> FileTag.id mapping for archives in exports_bruts/ */
+  /** Drive fileId -> FileTag.id mapping for archives in raw_exports/ */
   importedFileTags?: Record<string, string>;
   /** Normalized own IBAN -> FileTag.id mapping (allows showing tags on previously imported transactions) */
   accountFileTags?: Record<string, string>;

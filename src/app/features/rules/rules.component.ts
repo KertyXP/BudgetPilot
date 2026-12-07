@@ -29,7 +29,7 @@ interface IbanGroupStatRow {
         <div>
           <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Categorization Rules</h1>
           <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Any change updates <code class="font-mono text-xs">regles.json</code> on
+            Any change updates <code class="font-mono text-xs">rules.json</code> on
             Google Drive and automatically recategorizes your transactions.
           </p>
         </div>
@@ -912,7 +912,7 @@ export class RulesComponent implements OnInit {
     await this.state.deleteIbanGroup(group.id);
   }
 
-  // --- Backup Export / Import regles.json ---
+  // --- Backup Export / Import rules.json ---
   exportRulesJson(): void {
     const blob = new Blob([JSON.stringify(this.state.rules(), null, 2)], {
       type: 'application/json',
@@ -921,7 +921,7 @@ export class RulesComponent implements OnInit {
     const a = document.createElement('a');
     a.href = url;
     const projectName = this.state.activeProject()?.name ?? 'budgetpilot';
-    a.download = `regles_${projectName}.json`;
+    a.download = `rules_${projectName}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -971,11 +971,11 @@ export class RulesComponent implements OnInit {
 
       await this.state.updateRulesAndRecategorize(
         normalized,
-        'regles.json imported and applied to Google Drive.',
+        'rules.json imported and applied to Google Drive.',
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Invalid JSON format.';
-      this.toast.error('regles.json Import Failed', msg);
+      this.toast.error('rules.json Import Failed', msg);
     }
   }
 }

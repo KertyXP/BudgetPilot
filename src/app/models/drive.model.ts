@@ -37,7 +37,7 @@ export class DriveConflictError extends Error {
     public readonly remoteModifiedTime: string,
   ) {
     super(
-      `Conflict detected on ${fileType === 'rules' ? 'regles.json' : 'transactions.json'}: the file was modified on Google Drive since it was last loaded.`,
+      `Conflict detected on ${fileType === 'rules' ? 'rules.json' : 'transactions.json'}: the file was modified on Google Drive since it was last loaded.`,
     );
     this.name = 'DriveConflictError';
   }

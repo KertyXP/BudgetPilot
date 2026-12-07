@@ -36,7 +36,7 @@ import { BudgetStateService } from '../../core/services/budget-state.service';
               <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
                 The file
                 <code class="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium dark:bg-slate-800">
-                  {{ conflict.fileType === 'rules' ? 'regles.json' : 'transactions.json' }}
+                  {{ conflict.fileType === 'rules' ? 'rules.json' : 'transactions.json' }}
                 </code>
                 was modified on another device since your last load.
               </p>

@@ -18,10 +18,14 @@ import {
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
-const ROOT_FOLDER_NAME = 'Budget_App_Projets';
-const RULES_FILENAME = 'regles.json';
-const TRANSACTIONS_FILENAME = 'transactions.json';
-const RAW_EXPORTS_FOLDER = 'exports_bruts';
+
+export const ROOT_FOLDER_NAME = 'Budget_App_Projects';
+export const LEGACY_ROOT_FOLDER_NAME = 'Budget_App_Projets';
+export const RULES_FILENAME = 'rules.json';
+export const LEGACY_RULES_FILENAME = 'regles.json';
+export const TRANSACTIONS_FILENAME = 'transactions.json';
+export const RAW_EXPORTS_FOLDER = 'raw_exports';
+export const LEGACY_RAW_EXPORTS_FOLDER = 'exports_bruts';
 
 interface DriveListResponse {
   files: DriveFileMetadata[];
@@ -37,23 +41,26 @@ export class GoogleDriveService {
   }
 
   /**
-   * Retrieves or automatically creates the root folder `Budget_App_Projets/`.
+   * Retrieves or automatically creates the root folder `Budget_App_Projects/`.
+   * If not found, falls back to the legacy French folder `Budget_App_Projets/`
+   * and renames it in-place to `Budget_App_Projects/`.
    */
   async ensureRootFolder(): Promise<string> {
     if (this.rootFolderIdCache) {
       return this.rootFolderIdCache;
     }
 
-    const q = [
-      `name = '${this.escapeQuery(ROOT_FOLDER_NAME)}'`,
-      `mimeType = '${FOLDER_MIME}'`,
-      'trashed = false',
-    ].join(' and ');
+    const existing = await this.findRootFolderByName(ROOT_FOLDER_NAME);
+    if (existing) {
+      this.rootFolderIdCache = existing.id;
+      return existing.id;
+    }
 
-    const existing = await this.listFiles(q, 'modifiedTime desc');
-    if (existing.length > 0) {
-      this.rootFolderIdCache = existing[0].id;
-      return existing[0].id;
+    const legacy = await this.findRootFolderByName(LEGACY_ROOT_FOLDER_NAME);
+    if (legacy) {
+      await this.tryRenameFile(legacy.id, ROOT_FOLDER_NAME);
+      this.rootFolderIdCache = legacy.id;
+      return legacy.id;
     }
 
     const created = await this.createFolder(ROOT_FOLDER_NAME);
@@ -62,7 +69,7 @@ export class GoogleDriveService {
   }
 
   /**
-   * Lists project folders inside `Budget_App_Projets/`.
+   * Lists project folders inside `Budget_App_Projects/`.
    */
   async listProjects(): Promise<DriveProject[]> {
     const rootId = await this.ensureRootFolder();
@@ -83,8 +90,8 @@ export class GoogleDriveService {
   /**
    * Creates a complete new project:
    * - Folder `<name>`
-   * - Subfolder `exports_bruts/`
-   * - `regles.json` initialized with default categories
+   * - Subfolder `raw_exports/`
+   * - `rules.json` initialized with default categories
    * - Empty `transactions.json`
    */
   async createProject(projectName: string): Promise<DriveProject> {
@@ -130,8 +137,9 @@ export class GoogleDriveService {
   }
 
   /**
-   * Opens an existing project, ensures `regles.json`, `transactions.json`,
-   * and `exports_bruts/` exist, then loads their contents and `modifiedTime`.
+   * Opens an existing project, ensures `rules.json`, `transactions.json`,
+   * and `raw_exports/` exist (migrating legacy French names `regles.json` and
+   * `exports_bruts/` in-place if needed), then loads their contents and `modifiedTime`.
    */
   async openProject(project: DriveProject): Promise<{
     files: ProjectFiles;
@@ -141,12 +149,31 @@ export class GoogleDriveService {
     const children = await this.listFiles(`'${project.id}' in parents and trashed = false`);
 
     let rulesMeta = children.find((f) => f.name === RULES_FILENAME && f.mimeType !== FOLDER_MIME);
+    if (!rulesMeta) {
+      const legacyRules = children.find(
+        (f) => f.name === LEGACY_RULES_FILENAME && f.mimeType !== FOLDER_MIME,
+      );
+      if (legacyRules) {
+        rulesMeta = (await this.tryRenameFile(legacyRules.id, RULES_FILENAME)) ?? legacyRules;
+      }
+    }
+
     let txMeta = children.find(
       (f) => f.name === TRANSACTIONS_FILENAME && f.mimeType !== FOLDER_MIME,
     );
+
     let rawFolder = children.find(
       (f) => f.name === RAW_EXPORTS_FOLDER && f.mimeType === FOLDER_MIME,
     );
+    if (!rawFolder) {
+      const legacyRawFolder = children.find(
+        (f) => f.name === LEGACY_RAW_EXPORTS_FOLDER && f.mimeType === FOLDER_MIME,
+      );
+      if (legacyRawFolder) {
+        rawFolder =
+          (await this.tryRenameFile(legacyRawFolder.id, RAW_EXPORTS_FOLDER)) ?? legacyRawFolder;
+      }
+    }
 
     if (!rulesMeta) {
       rulesMeta = await this.createJsonFile(RULES_FILENAME, project.id, createDefaultRulesConfig());
@@ -211,6 +238,8 @@ export class GoogleDriveService {
 
   /**
    * Saves a JSON file to Google Drive with optimistic `modifiedTime` checking.
+   * Ensures the file is always saved under its canonical English filename
+   * (`rules.json` or `transactions.json`).
    * If the remote file changed since it was loaded and `forceOverwrite` is false,
    * throws a `DriveConflictError`.
    */
@@ -233,17 +262,25 @@ export class GoogleDriveService {
         `${DRIVE_UPLOAD_API}/files/${encodeURIComponent(fileId)}`,
         JSON.stringify(data, null, 2),
         {
-          params: new HttpParams().set('uploadType', 'media').set('fields', 'id,modifiedTime'),
+          params: new HttpParams()
+            .set('uploadType', 'media')
+            .set('fields', 'id,name,modifiedTime'),
           headers: new HttpHeaders({ 'Content-Type': 'application/json; charset=UTF-8' }),
         },
       ),
     );
 
+    const targetName = fileType === 'rules' ? RULES_FILENAME : TRANSACTIONS_FILENAME;
+    if (updated.name && updated.name !== targetName) {
+      const renamed = await this.renameFile(fileId, targetName);
+      return renamed.modifiedTime;
+    }
+
     return updated.modifiedTime;
   }
 
   /**
-   * Archives a raw CSV file into the project's `exports_bruts/` subfolder.
+   * Archives a raw CSV file into the project's `raw_exports/` subfolder.
    */
   async uploadRawCsv(
     rawExportsFolderId: string,
@@ -271,7 +308,7 @@ export class GoogleDriveService {
   }
 
   /**
-   * Downloads the raw text content of a file (e.g., CSV archive in `exports_bruts/`).
+   * Downloads the raw text content of a file (e.g., CSV archive in `raw_exports/`).
    */
   async downloadFileText(fileId: string): Promise<string> {
     return firstValueFrom(
@@ -280,6 +317,37 @@ export class GoogleDriveService {
         responseType: 'text',
       }),
     );
+  }
+
+  private async findRootFolderByName(name: string): Promise<DriveFileMetadata | null> {
+    const q = [
+      `name = '${this.escapeQuery(name)}'`,
+      `mimeType = '${FOLDER_MIME}'`,
+      'trashed = false',
+    ].join(' and ');
+
+    const matches = await this.listFiles(q, 'modifiedTime desc');
+    return matches[0] ?? null;
+  }
+
+  private async renameFile(fileId: string, newName: string): Promise<DriveFileMetadata> {
+    return firstValueFrom(
+      this.http.patch<DriveFileMetadata>(
+        `${DRIVE_API}/files/${encodeURIComponent(fileId)}`,
+        { name: newName },
+        {
+          params: new HttpParams().set('fields', 'id,name,mimeType,modifiedTime,size'),
+        },
+      ),
+    );
+  }
+
+  private async tryRenameFile(fileId: string, newName: string): Promise<DriveFileMetadata | null> {
+    try {
+      return await this.renameFile(fileId, newName);
+    } catch {
+      return null;
+    }
   }
 
   private async listFiles(query: string, orderBy?: string): Promise<DriveFileMetadata[]> {

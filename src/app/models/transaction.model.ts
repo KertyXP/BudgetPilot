@@ -27,7 +27,7 @@ export interface Transaction {
   manualOverride?: boolean;
   /** True if the transaction is marked as an inter-account transfer by a source/destination or keyword rule */
   ignoredTransfer?: boolean;
-  /** Google Drive ID of the archived CSV file in exports_bruts/ where the transaction originated */
+  /** Google Drive ID of the archived CSV file in raw_exports/ where the transaction originated */
   sourceFileId?: string;
 }
 

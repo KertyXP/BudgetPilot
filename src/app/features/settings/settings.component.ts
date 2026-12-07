@@ -31,7 +31,7 @@ type SettingsTab = 'categories' | 'transfers';
           <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Settings</h1>
           <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Customize your 2-level categories, their colors, and inter-account transfer rules.
-            Automatically saved to <code class="font-mono text-xs">regles.json</code> on
+            Automatically saved to <code class="font-mono text-xs">rules.json</code> on
             Google Drive.
           </p>
         </div>
@@ -42,12 +42,12 @@ type SettingsTab = 'categories' | 'transfers';
             (click)="exportRulesJson()"
             class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            Export regles.json
+            Export rules.json
           </button>
           <label
             class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            Import regles.json
+            Import rules.json
             <input
               type="file"
               accept=".json,application/json"
@@ -1011,7 +1011,7 @@ export class SettingsComponent implements OnInit {
     const a = document.createElement('a');
     a.href = url;
     const projectName = this.state.activeProject()?.name ?? 'budgetpilot';
-    a.download = `regles_${projectName}.json`;
+    a.download = `rules_${projectName}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -1061,11 +1061,11 @@ export class SettingsComponent implements OnInit {
 
       await this.state.updateRulesAndRecategorize(
         normalized,
-        'regles.json imported and applied to Google Drive.',
+        'rules.json imported and applied to Google Drive.',
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Invalid JSON format.';
-      this.toast.error('regles.json Import Failed', msg);
+      this.toast.error('rules.json Import Failed', msg);
     }
   }
 

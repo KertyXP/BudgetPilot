@@ -13,12 +13,14 @@ The app uses the restricted `https://www.googleapis.com/auth/drive.file` scope: 
 Structure automatically created in your Drive:
 
 ```text
-Budget_App_Projets/
+Budget_App_Projects/
  └── <Project_Name>/            (e.g., Budget_2026)
-      ├── regles.json           (Categories + IBAN rules + keyword/regex rules)
+      ├── rules.json            (Categories + IBAN rules + keyword/regex rules)
       ├── transactions.json     (Consolidated and SHA-256 deduplicated transactions)
-      └── exports_bruts/        (Timestamped archive of your raw Fortis CSV files)
+      └── raw_exports/          (Timestamped archive of your raw Fortis CSV files)
 ```
+
+> Legacy French Drive names (`Budget_App_Projets/`, `regles.json`, `exports_bruts/`) are automatically detected as a fallback and migrated in-place to English names on open/save.
 
 ### Key Features
 - **Persistent OAuth 2.0 Authentication (Authorization Code Flow)**: server-side code exchange via `/api/auth/login`, `refresh_token` stored in an `HttpOnly; Secure; SameSite=Lax; Path=/api/auth` cookie, transparent refresh on `401` errors via `authInterceptor` with a shared queue.

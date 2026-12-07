@@ -341,7 +341,7 @@ export class BudgetStateService {
 
   /**
    * Saves rules, recategorizes all transactions in memory,
-   * and syncs `regles.json` + `transactions.json` to Google Drive.
+   * and syncs `rules.json` + `transactions.json` to Google Drive.
    */
   async updateRulesAndRecategorize(
     newRules: RulesConfig,
@@ -856,7 +856,7 @@ export class BudgetStateService {
   }
 
   /**
-   * Updates tags of imported CSV files in `regles.json` (without rewriting `transactions.json`).
+   * Updates tags of imported CSV files in `rules.json` (without rewriting `transactions.json`).
    */
   async updateFileTags(
     fileTags: FileTag[],
@@ -918,7 +918,7 @@ export class BudgetStateService {
   }
 
   /**
-   * Imports new deduplicated transactions, archives raw CSVs in `exports_bruts/`
+   * Imports new deduplicated transactions, archives raw CSVs in `raw_exports/`
    * (unless `archiveFileId` is already provided during a re-import), and saves `transactions.json`.
    */
   async commitImportedTransactions(
@@ -942,7 +942,7 @@ export class BudgetStateService {
     try {
       const rules = this._rules();
 
-      // Archive raw CSVs in exports_bruts/ (unless re-importing an existing archive)
+      // Archive raw CSVs in raw_exports/ (unless re-importing an existing archive)
       // and capture each file's Drive ID to link it to transactions.
       const updatedImportedFileTags: Record<string, string> = {
         ...(rules.importedFileTags ?? {}),
@@ -1161,7 +1161,7 @@ export class BudgetStateService {
   }
 
   /**
-   * Cleanly rebuilds and repairs `transactions.json` from CSV archives in `exports_bruts/`:
+   * Cleanly rebuilds and repairs `transactions.json` from CSV archives in `raw_exports/`:
    * - Removes corrupted duplicates (e.g., legacy imports that assigned the wrong `accountIban`),
    * - Imports missing transactions (e.g., accounts whose sequence numbers collided),
    * - Preserves all manual overrides (`manualOverride`) and non-archived transactions,
