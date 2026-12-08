@@ -39,6 +39,20 @@ import {
 } from './transaction-reconciliation.service';
 
 const LAST_PROJECT_STORAGE_KEY = 'budgetpilot_last_project_id';
+export const BACKGROUND_SYNC_DEBOUNCE_MS = 1000;
+
+export type BackgroundSyncStatus = 'idle' | 'pending' | 'syncing';
+
+interface PendingBackgroundMutation {
+  kind: 'rules' | 'manual';
+  toastTitle: string;
+  toastMessage: string;
+  explicitTxIds: string[];
+  apply: (
+    rules: RulesConfig,
+    transactions: Transaction[],
+  ) => { rules: RulesConfig; transactions: Transaction[] };
+}
 
 export interface DriveConflictState {
   fileType: DriveDataFileType;
@@ -76,8 +90,20 @@ export class BudgetStateService {
   private readonly _transactions = signal<Transaction[]>([]);
   private readonly _isLoadingProject = signal<boolean>(false);
   private readonly _isSaving = signal<boolean>(false);
+  private readonly _hasPendingBackgroundSync = signal<boolean>(false);
+  private readonly _isBackgroundSyncing = signal<boolean>(false);
+  private readonly _failedTransactionIds = signal<ReadonlySet<string>>(new Set());
   private readonly _syncError = signal<string | null>(null);
   private readonly _conflict = signal<DriveConflictState | null>(null);
+
+  private lastSyncedRules: RulesConfig = createDefaultRulesConfig();
+  private lastSyncedTransactions: Transaction[] = [];
+  private queuedMutations: PendingBackgroundMutation[] = [];
+  private inFlightMutations: PendingBackgroundMutation[] = [];
+  private syncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private activeFlushPromise: Promise<boolean> | null = null;
+  private conflictPausedBackgroundSync = false;
+  private projectSessionId = 0;
 
   readonly projects = this._projects.asReadonly();
   readonly isLoadingProjects = this._isLoadingProjects.asReadonly();
@@ -87,6 +113,17 @@ export class BudgetStateService {
   readonly transactions = this._transactions.asReadonly();
   readonly isLoadingProject = this._isLoadingProject.asReadonly();
   readonly isSaving = this._isSaving.asReadonly();
+  readonly hasPendingBackgroundSync = this._hasPendingBackgroundSync.asReadonly();
+  readonly isBackgroundSyncing = this._isBackgroundSyncing.asReadonly();
+  readonly failedTransactionIds = this._failedTransactionIds.asReadonly();
+  readonly backgroundSyncStatus = computed<BackgroundSyncStatus>(() => {
+    if (this._isBackgroundSyncing()) return 'syncing';
+    if (this._hasPendingBackgroundSync()) return 'pending';
+    return 'idle';
+  });
+  readonly isSyncing = computed(
+    () => this._isSaving() || this._isBackgroundSyncing() || this._hasPendingBackgroundSync(),
+  );
   readonly syncError = this._syncError.asReadonly();
   readonly conflict = this._conflict.asReadonly();
 
@@ -264,6 +301,7 @@ export class BudgetStateService {
   }
 
   async selectProject(project: DriveProject): Promise<void> {
+    this.resetBackgroundSyncState();
     this._isLoadingProject.set(true);
     this._syncError.set(null);
     this._conflict.set(null);
@@ -272,6 +310,8 @@ export class BudgetStateService {
       const categorized = this.engine.categorizeAll(loaded.transactions, loaded.rules);
       categorized.sort(compareTransactionsByDateDesc);
 
+      this.lastSyncedRules = loaded.rules;
+      this.lastSyncedTransactions = categorized;
       this._projectFiles.set(loaded.files);
       this._rules.set(loaded.rules);
       this._transactions.set(categorized);
@@ -302,6 +342,10 @@ export class BudgetStateService {
   }
 
   async reloadCurrentProject(): Promise<void> {
+    if (this._hasPendingBackgroundSync() || this._isBackgroundSyncing()) {
+      await this.flushPendingBackgroundSync();
+      return;
+    }
     const current = this.activeProject();
     if (!current) return;
     await this.selectProject(current);
@@ -309,6 +353,7 @@ export class BudgetStateService {
   }
 
   closeProject(): void {
+    this.resetBackgroundSyncState();
     this._projectFiles.set(null);
     this._rules.set(createDefaultRulesConfig());
     this._transactions.set([]);
@@ -326,8 +371,9 @@ export class BudgetStateService {
   // --- Rules & Categories Mutations ---
 
   /**
-   * Saves rules, recategorizes all transactions in memory,
-   * and syncs `rules.json` + `transactions.json` to Google Drive.
+   * Optimistically applies rule changes & recategorizes transactions in memory immediately,
+   * then syncs `rules.json` (and `transactions.json` when transactions changed) to Google Drive
+   * in the background. On Drive failure, reverts affected changes and marks failed transactions.
    */
   async updateRulesAndRecategorize(
     newRules: RulesConfig,
@@ -335,63 +381,35 @@ export class BudgetStateService {
     forceOverwrite = false,
     clearManualOverrideIds?: string[],
   ): Promise<boolean> {
-    const result = await this.runDriveSave(
-      async (files) => {
-        const clearSet =
-          clearManualOverrideIds && clearManualOverrideIds.length > 0
-            ? new Set(clearManualOverrideIds)
-            : null;
+    if (!this._projectFiles()) return false;
+
+    const clearIds =
+      clearManualOverrideIds && clearManualOverrideIds.length > 0 ? [...clearManualOverrideIds] : [];
+    const clearSet = clearIds.length > 0 ? new Set(clearIds) : null;
+
+    const mutation: PendingBackgroundMutation = {
+      kind: 'rules',
+      toastTitle: 'Synced',
+      toastMessage: successMessage,
+      explicitTxIds: clearIds,
+      apply: (_baseRules, baseTransactions) => {
         const sourceTransactions = clearSet
-          ? this._transactions().map((tx) =>
+          ? baseTransactions.map((tx) =>
               clearSet.has(tx.id) ? { ...tx, manualOverride: false, categoryId: undefined } : tx,
             )
-          : this._transactions();
+          : baseTransactions;
 
         const recategorized = this.engine.categorizeAll(sourceTransactions, newRules);
         recategorized.sort(compareTransactionsByDateDesc);
-
-        const newRulesModTime = await this.drive.saveJsonFile(
-          files.rulesFileId,
-          newRules,
-          files.rulesModifiedTime,
-          'rules',
-          forceOverwrite,
-        );
-
-        const newTxModTime = await this.drive.saveJsonFile(
-          files.transactionsFileId,
-          this.createTransactionsPayload(recategorized),
-          files.transactionsModifiedTime,
-          'transactions',
-          forceOverwrite,
-        );
-
-        this._rules.set(newRules);
-        this._transactions.set(recategorized);
-        this._projectFiles.set({
-          ...files,
-          rulesModifiedTime: newRulesModTime,
-          transactionsModifiedTime: newTxModTime,
-        });
-
-        this.toast.success('Synced', successMessage);
-        return true;
+        return { rules: newRules, transactions: recategorized };
       },
-      {
-        errorTitle: 'Save Error',
-        errorFallback: 'Failed to save to Drive.',
-        retryForce: async () => {
-          await this.updateRulesAndRecategorize(
-            newRules,
-            successMessage,
-            true,
-            clearManualOverrideIds,
-          );
-        },
-      },
-    );
+    };
 
-    return Boolean(result);
+    this.enqueueOptimisticMutation(mutation, forceOverwrite);
+    if (forceOverwrite) {
+      return this.flushPendingBackgroundSync(true);
+    }
+    return true;
   }
 
   /**
@@ -744,6 +762,8 @@ export class BudgetStateService {
     successMessage?: string,
     forceOverwrite = false,
   ): Promise<boolean> {
+    await this.flushPendingBackgroundSync();
+
     const currentRules = this._rules();
     const updatedRules: RulesConfig = {
       ...currentRules,
@@ -762,6 +782,7 @@ export class BudgetStateService {
           forceOverwrite,
         );
 
+        this.lastSyncedRules = updatedRules;
         this._rules.set(updatedRules);
         this._projectFiles.set({ ...files, rulesModifiedTime: newRulesModTime });
         if (successMessage) {
@@ -796,6 +817,8 @@ export class BudgetStateService {
     forceOverwrite = false,
     allParsedTransactions?: Transaction[],
   ): Promise<ImportCommitSummary | null> {
+    await this.flushPendingBackgroundSync();
+
     return this.runDriveSave(
       async (files) => {
         const rules = this._rules();
@@ -837,6 +860,7 @@ export class BudgetStateService {
             files.transactionsModifiedTime,
             'transactions',
             forceOverwrite,
+            true,
           );
         }
 
@@ -854,9 +878,11 @@ export class BudgetStateService {
             'rules',
             forceOverwrite,
           );
+          this.lastSyncedRules = updatedRules;
           this._rules.set(updatedRules);
         }
 
+        this.lastSyncedTransactions = reconciled.mergedTransactions;
         this._transactions.set(reconciled.mergedTransactions);
         this._projectFiles.set({
           ...files,
@@ -899,6 +925,8 @@ export class BudgetStateService {
     archives: ParsedArchiveInput[],
     forceOverwrite = false,
   ): Promise<{ total: number; added: number; removedDuplicates: number } | null> {
+    await this.flushPendingBackgroundSync();
+
     return this.runDriveSave(
       async (files) => {
         const rebuilt = this.reconciliation.rebuildFromArchives({
@@ -913,6 +941,7 @@ export class BudgetStateService {
           files.transactionsModifiedTime,
           'transactions',
           forceOverwrite,
+          true,
         );
 
         const newRulesModTime = await this.drive.saveJsonFile(
@@ -923,6 +952,8 @@ export class BudgetStateService {
           forceOverwrite,
         );
 
+        this.lastSyncedRules = rebuilt.updatedRules;
+        this.lastSyncedTransactions = rebuilt.finalTransactions;
         this._rules.set(rebuilt.updatedRules);
         this._transactions.set(rebuilt.finalTransactions);
         this._projectFiles.set({
@@ -952,22 +983,92 @@ export class BudgetStateService {
     );
   }
 
-  // --- Conflict Resolution ---
+  // --- Background Sync & Conflict Resolution ---
+
+  /**
+   * Immediately flushes any pending debounced background mutations to Google Drive.
+   * Resolves to `true` if all pending mutations synced (or none were pending), `false` if any failed.
+   */
+  async flushPendingBackgroundSync(forceOverwrite = false): Promise<boolean> {
+    this.clearSyncDebounceTimer();
+
+    if (this.conflictPausedBackgroundSync && !forceOverwrite) {
+      return false;
+    }
+    if (forceOverwrite) {
+      this.conflictPausedBackgroundSync = false;
+    }
+
+    if (this.activeFlushPromise) {
+      const prevOk = await this.activeFlushPromise;
+      if (this.queuedMutations.length > 0 && !this.conflictPausedBackgroundSync) {
+        return this.flushPendingBackgroundSync(forceOverwrite);
+      }
+      return prevOk;
+    }
+
+    if (this.queuedMutations.length === 0) {
+      this.updatePendingSyncFlags();
+      return true;
+    }
+
+    const run = this.executeBackgroundFlushLoop(forceOverwrite);
+    this.activeFlushPromise = run;
+    try {
+      return await run;
+    } finally {
+      if (this.activeFlushPromise === run) {
+        this.activeFlushPromise = null;
+      }
+    }
+  }
+
+  clearFailedTransaction(transactionId: string): void {
+    if (!this._failedTransactionIds().has(transactionId)) return;
+    this._failedTransactionIds.update((prev) => {
+      const next = new Set(prev);
+      next.delete(transactionId);
+      return next;
+    });
+  }
+
+  clearFailedTransactions(): void {
+    if (this._failedTransactionIds().size === 0) return;
+    this._failedTransactionIds.set(new Set());
+  }
 
   async resolveConflictReload(): Promise<void> {
+    this.conflictPausedBackgroundSync = false;
     this._conflict.set(null);
-    await this.reloadCurrentProject();
+    const current = this.activeProject();
+    if (!current) return;
+    await this.selectProject(current);
+    this.toast.info('Data Synced', 'Files have been reloaded from Google Drive.');
   }
 
   async resolveConflictForceOverwrite(): Promise<void> {
     const active = this._conflict();
     if (!active) return;
+    this.conflictPausedBackgroundSync = false;
     this._conflict.set(null);
     await active.forceAction();
   }
 
   dismissConflict(): void {
     this._conflict.set(null);
+    if (this.conflictPausedBackgroundSync) {
+      this.conflictPausedBackgroundSync = false;
+      const dropped = this.queuedMutations;
+      this.queuedMutations = [];
+      this.rollbackDroppedMutations(
+        dropped,
+        this.lastSyncedRules,
+        this.lastSyncedTransactions,
+        'Sync Cancelled',
+        'Pending changes were not saved to Google Drive and have been reverted.',
+      );
+      this.updatePendingSyncFlags();
+    }
   }
 
   generateId(prefix = 'id'): string {
@@ -987,12 +1088,53 @@ export class BudgetStateService {
       retryForce: () => Promise<void>;
     },
   ): Promise<boolean> {
-    if (transactionIds.length === 0) return false;
+    if (transactionIds.length === 0 || !this._projectFiles()) return false;
+
+    const preview = this.applyManualOverrides(
+      this._transactions(),
+      this._rules(),
+      transactionIds,
+      categoryId,
+      options.merchantName,
+    );
+    if (preview.changedCount === 0) return false;
+
+    const targetIds = [...transactionIds];
+    const mutation: PendingBackgroundMutation = {
+      kind: 'manual',
+      toastTitle: options.toastTitle,
+      toastMessage: options.toastMessage(preview.changedCount),
+      explicitTxIds: targetIds,
+      apply: (baseRules, baseTransactions) => ({
+        rules: baseRules,
+        transactions: this.applyManualOverrides(
+          baseTransactions,
+          baseRules,
+          targetIds,
+          categoryId,
+          options.merchantName,
+        ).updatedList,
+      }),
+    };
+
+    this.enqueueOptimisticMutation(mutation, options.forceOverwrite);
+    if (options.forceOverwrite) {
+      return this.flushPendingBackgroundSync(true);
+    }
+    return true;
+  }
+
+  private applyManualOverrides(
+    transactions: readonly Transaction[],
+    rules: RulesConfig,
+    transactionIds: readonly string[],
+    categoryId: string | null,
+    merchantName?: string,
+  ): { updatedList: Transaction[]; changedCount: number } {
     const idSet = new Set(transactionIds);
-    const currentRules = this._rules();
     let changedCount = 0;
 
-    const updatedList = this._transactions()
+    const updatedList = transactions
       .map((tx) => {
         if (!idSet.has(tx.id)) return tx;
         changedCount++;
@@ -1000,7 +1142,7 @@ export class BudgetStateService {
         if (!categoryId || categoryId === UNCATEGORIZED_ID) {
           return this.engine.categorizeTransaction(
             { ...tx, manualOverride: false, categoryId: undefined },
-            currentRules,
+            rules,
           );
         }
 
@@ -1008,39 +1150,353 @@ export class BudgetStateService {
           ...tx,
           categoryId,
           merchantName:
-            options.merchantName !== undefined
-              ? options.merchantName.trim() || undefined
-              : tx.merchantName,
+            merchantName !== undefined ? merchantName.trim() || undefined : tx.merchantName,
           manualOverride: true,
         };
       })
       .sort(compareTransactionsByDateDesc);
 
-    if (changedCount === 0) return false;
+    return { updatedList, changedCount };
+  }
 
-    const result = await this.runDriveSave(
-      async (files) => {
-        const newTxModTime = await this.drive.saveJsonFile(
-          files.transactionsFileId,
-          this.createTransactionsPayload(updatedList),
-          files.transactionsModifiedTime,
-          'transactions',
-          options.forceOverwrite,
+  private enqueueOptimisticMutation(
+    mutation: PendingBackgroundMutation,
+    skipDebounce = false,
+  ): void {
+    const prevTransactions = this._transactions();
+    const applied = mutation.apply(this._rules(), prevTransactions);
+
+    this.queuedMutations.push(mutation);
+    this._rules.set(applied.rules);
+    this._transactions.set(applied.transactions);
+
+    // Clear any previous red failed highlight on transactions being actively updated again
+    const touchedIds = this.findAffectedTransactionIds(
+      prevTransactions,
+      applied.transactions,
+      mutation.explicitTxIds,
+    );
+    if (touchedIds.length > 0 && this._failedTransactionIds().size > 0) {
+      this._failedTransactionIds.update((prev) => {
+        let changed = false;
+        const next = new Set(prev);
+        for (const id of touchedIds) {
+          if (next.delete(id)) changed = true;
+        }
+        return changed ? next : prev;
+      });
+    }
+
+    this.updatePendingSyncFlags();
+
+    if (!skipDebounce && !this.conflictPausedBackgroundSync && !this.activeFlushPromise) {
+      this.scheduleBackgroundSync();
+    }
+  }
+
+  private scheduleBackgroundSync(): void {
+    this.clearSyncDebounceTimer();
+    this.syncDebounceTimer = setTimeout(() => {
+      this.syncDebounceTimer = null;
+      void this.flushPendingBackgroundSync();
+    }, BACKGROUND_SYNC_DEBOUNCE_MS);
+  }
+
+  private clearSyncDebounceTimer(): void {
+    if (this.syncDebounceTimer !== null) {
+      clearTimeout(this.syncDebounceTimer);
+      this.syncDebounceTimer = null;
+    }
+  }
+
+  private async executeBackgroundFlushLoop(initialForceOverwrite: boolean): Promise<boolean> {
+    let allSucceeded = true;
+    let forceOverwrite = initialForceOverwrite;
+
+    while (this.queuedMutations.length > 0 && !this.conflictPausedBackgroundSync) {
+      const files = this._projectFiles();
+      if (!files) {
+        this.queuedMutations = [];
+        this.inFlightMutations = [];
+        this.updatePendingSyncFlags();
+        return false;
+      }
+
+      const sessionId = this.projectSessionId;
+      const batch = this.queuedMutations;
+      this.queuedMutations = [];
+      this.inFlightMutations = batch;
+      this.updatePendingSyncFlags();
+
+      const beforeRules = this.lastSyncedRules;
+      const beforeTransactions = this.lastSyncedTransactions;
+      const target = this.applyMutationList(beforeRules, beforeTransactions, batch);
+
+      const rulesDirty = batch.some((m) => m.kind === 'rules');
+      const explicitIds = batch.flatMap((m) => m.explicitTxIds);
+      const changedTxIds = this.findAffectedTransactionIds(beforeTransactions, target.transactions);
+      const txDirty = batch.some((m) => m.kind === 'manual') || changedTxIds.length > 0;
+
+      try {
+        if (!forceOverwrite) {
+          const conflictChecks: Promise<void>[] = [];
+          if (rulesDirty) {
+            conflictChecks.push(
+              this.drive.assertNoConflict(files.rulesFileId, files.rulesModifiedTime, 'rules'),
+            );
+          }
+          if (txDirty) {
+            conflictChecks.push(
+              this.drive.assertNoConflict(
+                files.transactionsFileId,
+                files.transactionsModifiedTime,
+                'transactions',
+              ),
+            );
+          }
+          await Promise.all(conflictChecks);
+        }
+
+        if (sessionId !== this.projectSessionId) return false;
+
+        const rulesUpload = rulesDirty
+          ? this.drive.saveJsonFile(
+              files.rulesFileId,
+              target.rules,
+              files.rulesModifiedTime,
+              'rules',
+              true,
+              false,
+            )
+          : Promise.resolve(files.rulesModifiedTime);
+
+        const txUpload = txDirty
+          ? this.drive.saveJsonFile(
+              files.transactionsFileId,
+              this.createTransactionsPayload(target.transactions),
+              files.transactionsModifiedTime,
+              'transactions',
+              true,
+              true,
+            )
+          : Promise.resolve(files.transactionsModifiedTime);
+
+        const [rulesResult, txResult] = await Promise.allSettled([rulesUpload, txUpload]);
+
+        if (sessionId !== this.projectSessionId) return false;
+
+        const rulesOk = rulesResult.status === 'fulfilled';
+        const txOk = txResult.status === 'fulfilled';
+
+        if (rulesOk && txOk) {
+          this.lastSyncedRules = target.rules;
+          this.lastSyncedTransactions = target.transactions;
+          this.inFlightMutations = [];
+          this._projectFiles.set({
+            ...files,
+            rulesModifiedTime: rulesResult.value,
+            transactionsModifiedTime: txResult.value,
+          });
+
+          // Clear failed highlight on any transactions confirmed saved by this flush
+          const confirmedIds = new Set([...changedTxIds, ...explicitIds]);
+          if (confirmedIds.size > 0 && this._failedTransactionIds().size > 0) {
+            this._failedTransactionIds.update((prev) => {
+              let changed = false;
+              const next = new Set(prev);
+              for (const id of confirmedIds) {
+                if (next.delete(id)) changed = true;
+              }
+              return changed ? next : prev;
+            });
+          }
+
+          if (this.queuedMutations.length === 0) {
+            const single = batch.length === 1 ? batch[0] : null;
+            this.toast.success(
+              single ? single.toastTitle : 'Synced',
+              single ? single.toastMessage : 'All changes synced to Google Drive.',
+            );
+          }
+        } else {
+          // Handle partial or full upload failure
+          const latestFiles: ProjectFiles = {
+            ...files,
+            rulesModifiedTime: rulesOk ? rulesResult.value : files.rulesModifiedTime,
+            transactionsModifiedTime: txOk ? txResult.value : files.transactionsModifiedTime,
+          };
+          this._projectFiles.set(latestFiles);
+
+          const firstError =
+            rulesResult.status === 'rejected'
+              ? rulesResult.reason
+              : txResult.status === 'rejected'
+                ? txResult.reason
+                : new Error('Failed to save to Drive.');
+
+          if (rulesOk && rulesDirty) {
+            this.lastSyncedRules = target.rules;
+          }
+
+          this.inFlightMutations = [];
+          allSucceeded = false;
+
+          this.rollbackDroppedMutations(
+            batch,
+            beforeRules,
+            beforeTransactions,
+            'Save Error',
+            extractDriveError(
+              firstError,
+              'Failed to save changes to Google Drive. Affected transactions were reverted.',
+            ),
+            target.transactions,
+          );
+        }
+      } catch (err) {
+        if (sessionId !== this.projectSessionId) return false;
+
+        if (err instanceof DriveConflictError) {
+          this.inFlightMutations = [];
+          this.queuedMutations = [...batch, ...this.queuedMutations];
+          this.conflictPausedBackgroundSync = true;
+          this._conflict.set({
+            fileType: err.fileType,
+            localModifiedTime: err.localModifiedTime,
+            remoteModifiedTime: err.remoteModifiedTime,
+            forceAction: async () => {
+              await this.flushPendingBackgroundSync(true);
+            },
+          });
+          this.updatePendingSyncFlags();
+          return false;
+        }
+
+        this.inFlightMutations = [];
+        allSucceeded = false;
+
+        this.rollbackDroppedMutations(
+          batch,
+          beforeRules,
+          beforeTransactions,
+          'Save Error',
+          extractDriveError(
+            err,
+            'Failed to save changes to Google Drive. Affected transactions were reverted.',
+          ),
+          target.transactions,
         );
+      }
 
-        this._transactions.set(updatedList);
-        this._projectFiles.set({ ...files, transactionsModifiedTime: newTxModTime });
-        this.toast.success(options.toastTitle, options.toastMessage(changedCount));
-        return true;
-      },
-      {
-        errorTitle: 'Save Error',
-        errorFallback: 'Failed to save to Drive.',
-        retryForce: options.retryForce,
-      },
+      forceOverwrite = false;
+      this.updatePendingSyncFlags();
+    }
+
+    this.updatePendingSyncFlags();
+    return allSucceeded;
+  }
+
+  private rollbackDroppedMutations(
+    droppedBatch: readonly PendingBackgroundMutation[],
+    beforeRules: RulesConfig,
+    beforeTransactions: Transaction[],
+    errorTitle: string,
+    errorMessage: string,
+    attemptedTransactions?: Transaction[],
+  ): void {
+    const failedTarget =
+      attemptedTransactions ??
+      this.applyMutationList(beforeRules, beforeTransactions, droppedBatch).transactions;
+
+    const explicitIds = droppedBatch.flatMap((m) => m.explicitTxIds);
+    const failedIds = this.findAffectedTransactionIds(
+      beforeTransactions,
+      failedTarget,
+      explicitIds,
     );
 
-    return Boolean(result);
+    if (failedIds.length > 0) {
+      this._failedTransactionIds.update((prev) => {
+        const next = new Set(prev);
+        for (const id of failedIds) {
+          next.add(id);
+        }
+        return next;
+      });
+    }
+
+    // Recompute visible state from last confirmed Drive snapshot + any subsequent queued edits
+    const recomputed = this.applyMutationList(
+      this.lastSyncedRules,
+      this.lastSyncedTransactions,
+      this.queuedMutations,
+    );
+    this._rules.set(recomputed.rules);
+    this._transactions.set(recomputed.transactions);
+
+    this.toast.error(errorTitle, errorMessage);
+  }
+
+  private applyMutationList(
+    baseRules: RulesConfig,
+    baseTransactions: Transaction[],
+    mutations: readonly PendingBackgroundMutation[],
+  ): { rules: RulesConfig; transactions: Transaction[] } {
+    let rules = baseRules;
+    let transactions = baseTransactions;
+    for (const mutation of mutations) {
+      const next = mutation.apply(rules, transactions);
+      rules = next.rules;
+      transactions = next.transactions;
+    }
+    return { rules, transactions };
+  }
+
+  private findAffectedTransactionIds(
+    before: readonly Transaction[],
+    after: readonly Transaction[],
+    explicitIds?: readonly string[],
+  ): string[] {
+    const beforeMap = new Map<string, Transaction>();
+    for (const tx of before) {
+      beforeMap.set(tx.id, tx);
+    }
+
+    const affected = new Set<string>(explicitIds ?? []);
+    for (const tx of after) {
+      const prev = beforeMap.get(tx.id);
+      if (
+        !prev ||
+        prev.categoryId !== tx.categoryId ||
+        prev.merchantName !== tx.merchantName ||
+        Boolean(prev.manualOverride) !== Boolean(tx.manualOverride) ||
+        Boolean(prev.ignoredTransfer) !== Boolean(tx.ignoredTransfer)
+      ) {
+        affected.add(tx.id);
+      }
+    }
+
+    return Array.from(affected);
+  }
+
+  private updatePendingSyncFlags(): void {
+    this._isBackgroundSyncing.set(this.inFlightMutations.length > 0);
+    this._hasPendingBackgroundSync.set(
+      this.queuedMutations.length > 0 || this.inFlightMutations.length > 0,
+    );
+  }
+
+  private resetBackgroundSyncState(): void {
+    this.projectSessionId++;
+    this.clearSyncDebounceTimer();
+    this.queuedMutations = [];
+    this.inFlightMutations = [];
+    this.conflictPausedBackgroundSync = false;
+    this.lastSyncedRules = createDefaultRulesConfig();
+    this.lastSyncedTransactions = [];
+    this._isBackgroundSyncing.set(false);
+    this._hasPendingBackgroundSync.set(false);
+    this._failedTransactionIds.set(new Set());
   }
 
   /**

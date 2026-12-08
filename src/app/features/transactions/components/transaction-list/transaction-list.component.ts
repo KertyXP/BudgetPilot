@@ -39,6 +39,7 @@ export class TransactionListComponent {
   readonly categoryMap = input.required<Map<string, Category>>();
   readonly fileTagByTxId = input.required<Map<string, FileTag>>();
   readonly ibanGroupByIban = input.required<Map<string, IbanGroup>>();
+  readonly failedTransactionIds = input<ReadonlySet<string>>(new Set());
   readonly isSaving = input<boolean>(false);
 
   readonly rowCheckboxClick = output<RowCheckboxClickEvent>();

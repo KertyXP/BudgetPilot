@@ -68,6 +68,12 @@ export class TransactionDetailModalComponent {
     return this.engine.explainCategorization(tx, this.state.rules(), this.state.categoryMap());
   });
 
+  readonly isSaveFailed = computed(() => {
+    const tx = this.liveTransaction();
+    if (!tx || !this.state.failedTransactionIds) return false;
+    return this.state.failedTransactionIds().has(tx.id);
+  });
+
   async onCategoryChange(tx: Transaction, categoryId: string): Promise<void> {
     await this.state.setManualCategoryOverride(
       tx.id,

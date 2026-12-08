@@ -66,6 +66,15 @@
 
     <!-- Body -->
     <div class="space-y-5 text-xs">
+      @if (isSaveFailed()) {
+        <div
+          class="rounded-2xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200"
+        >
+          The last change on this transaction could not be saved to Google Drive and was reverted to
+          its previous status.
+        </div>
+      }
+
       <!-- Category & Categorization source -->
       <div
         class="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40"

@@ -5,14 +5,18 @@
     @for (tx of transactions(); track tx.id; let idx = $index) {
       @let preview = tx | txPreview;
       @let isSelected = selectedIds().has(tx.id);
+      @let isFailed = failedTransactionIds().has(tx.id);
       @let ibanGroup = getIbanGroup(tx.counterpartyIban);
       @let fileTag = fileTagByTxId().get(tx.id);
       <div
         class="flex items-start gap-3 p-3.5 transition"
+        [attr.data-save-failed]="isFailed ? 'true' : null"
         [class]="
-          isSelected
-            ? 'bg-indigo-50/70 dark:bg-indigo-950/30'
-            : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
+          isFailed
+            ? 'bg-rose-100/90 ring-1 ring-inset ring-rose-300 hover:bg-rose-100 dark:bg-rose-950/60 dark:ring-rose-800 dark:hover:bg-rose-950/80'
+            : isSelected
+              ? 'bg-indigo-50/70 dark:bg-indigo-950/30'
+              : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
         "
       >
         <!-- Checkbox -->
@@ -88,6 +92,14 @@
                   class="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
                 >
                   Manual
+                </span>
+              }
+              @if (isFailed) {
+                <span
+                  class="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-semibold text-white"
+                  title="Failed to save to Google Drive — status was reverted"
+                >
+                  Save failed
                 </span>
               }
             </div>

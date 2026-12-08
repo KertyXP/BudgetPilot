@@ -25,6 +25,7 @@ export class TransactionGroupedListComponent {
   readonly selectedIds = input.required<Set<string>>();
   readonly expandedGroups = input.required<Set<string>>();
   readonly fileTagByTxId = input.required<Map<string, FileTag>>();
+  readonly failedTransactionIds = input<ReadonlySet<string>>(new Set());
   readonly isSaving = input<boolean>(false);
 
   readonly toggleGroupSelection = output<ParetoGroup>();
@@ -60,5 +61,11 @@ export class TransactionGroupedListComponent {
     const ids = this.selectedIds();
     const selectedCount = group.transactions.filter((tx) => ids.has(tx.id)).length;
     return selectedCount > 0 && selectedCount < group.transactions.length;
+  }
+
+  hasFailedTransaction(group: ParetoGroup): boolean {
+    const failed = this.failedTransactionIds();
+    if (failed.size === 0) return false;
+    return group.transactions.some((tx) => failed.has(tx.id));
   }
 }

@@ -237,6 +237,22 @@ export class GoogleDriveService {
   }
 
   /**
+   * Verifies that the remote file's `modifiedTime` matches `expectedModifiedTime`.
+   * Throws a `DriveConflictError` if the remote file was modified elsewhere.
+   */
+  async assertNoConflict(
+    fileId: string,
+    expectedModifiedTime: string,
+    fileType: DriveDataFileType,
+  ): Promise<void> {
+    if (!expectedModifiedTime) return;
+    const remoteMeta = await this.getFileMetadata(fileId);
+    if (remoteMeta.modifiedTime && remoteMeta.modifiedTime !== expectedModifiedTime) {
+      throw new DriveConflictError(fileType, expectedModifiedTime, remoteMeta.modifiedTime);
+    }
+  }
+
+  /**
    * Saves a JSON file to Google Drive with optimistic `modifiedTime` checking.
    * Ensures the file is always saved under its canonical English filename
    * (`rules.json` or `transactions.json`).
@@ -249,18 +265,18 @@ export class GoogleDriveService {
     expectedModifiedTime: string,
     fileType: DriveDataFileType,
     forceOverwrite = false,
+    compact = false,
   ): Promise<string> {
     if (!forceOverwrite && expectedModifiedTime) {
-      const remoteMeta = await this.getFileMetadata(fileId);
-      if (remoteMeta.modifiedTime && remoteMeta.modifiedTime !== expectedModifiedTime) {
-        throw new DriveConflictError(fileType, expectedModifiedTime, remoteMeta.modifiedTime);
-      }
+      await this.assertNoConflict(fileId, expectedModifiedTime, fileType);
     }
+
+    const serialized = compact ? JSON.stringify(data) : JSON.stringify(data, null, 2);
 
     const updated = await firstValueFrom(
       this.http.patch<DriveFileMetadata>(
         `${DRIVE_UPLOAD_API}/files/${encodeURIComponent(fileId)}`,
-        JSON.stringify(data, null, 2),
+        serialized,
         {
           params: new HttpParams()
             .set('uploadType', 'media')

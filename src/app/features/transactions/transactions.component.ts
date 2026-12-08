@@ -172,6 +172,10 @@ export class TransactionsComponent implements OnInit {
       : buildIbanGroupMap(this.state.ibanGroups()),
   );
 
+  readonly failedTransactionIds = computed<ReadonlySet<string>>(() =>
+    this.state.failedTransactionIds ? this.state.failedTransactionIds() : new Set<string>(),
+  );
+
   readonly advancedFilters = computed<TransactionAdvancedFilters>(() => ({
     accountIban: this.selectedAccountIban(),
     fileTag: this.selectedFileTag(),

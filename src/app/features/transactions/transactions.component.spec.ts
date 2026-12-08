@@ -133,6 +133,7 @@ describe('TransactionsComponent', () => {
       },
     );
 
+    const failedTransactionIds = signal<ReadonlySet<string>>(new Set());
     const categoryTree = computed(() => buildCategoryTree(rules().categories));
     const mockState = {
       rules: rules.asReadonly(),
@@ -148,6 +149,7 @@ describe('TransactionsComponent', () => {
         return Math.round(((total - uncategorizedTransactions().length) / total) * 1000) / 10;
       }),
       isSaving: signal(false).asReadonly(),
+      failedTransactionIds: failedTransactionIds.asReadonly(),
       categoryMap,
       categoryTree,
       flatCategoryOptions: computed(() => flattenCategoryTree(categoryTree())),
@@ -196,6 +198,7 @@ describe('TransactionsComponent', () => {
     return {
       fixture,
       component: fixture.componentInstance,
+      failedTransactionIds,
       addRulesBatchAndRecategorize,
       updateRulesAndRecategorize,
       setManualCategoryOverrideBatch,
@@ -878,5 +881,49 @@ describe('TransactionsComponent', () => {
         enabled: true,
       },
     ]);
+  });
+
+  it('highlights transactions in red in both list and grouped views when their background save failed', () => {
+    const { fixture, component, failedTransactionIds } = setup([
+      {
+        id: 'tx_fail',
+        date: '2026-12-05',
+        amount: -25,
+        currency: 'EUR',
+        counterpartyIban: 'BE11111111111111',
+        counterpartyName: 'BOULANGERIE',
+        details: 'Pain',
+        categoryId: UNCATEGORIZED_ID,
+      },
+      {
+        id: 'tx_ok',
+        date: '2026-12-04',
+        amount: -15,
+        currency: 'EUR',
+        counterpartyIban: 'BE22222222222222',
+        counterpartyName: 'LIBRAIRIE',
+        details: 'Journal',
+        categoryId: UNCATEGORIZED_ID,
+      },
+    ]);
+
+    failedTransactionIds.set(new Set(['tx_fail']));
+    fixture.detectChanges();
+
+    // List view: only tx_fail row is marked failed with red background
+    const failedRows = fixture.nativeElement.querySelectorAll('[data-save-failed="true"]');
+    expect(failedRows.length).toBe(1);
+    expect(failedRows[0].className).toContain('bg-rose-100');
+    expect(failedRows[0].textContent).toContain('BOULANGERIE');
+    expect(failedRows[0].textContent).toContain('Save failed');
+
+    // Grouped view: group card containing tx_fail is highlighted in red
+    component.viewMode.set('grouped');
+    fixture.detectChanges();
+
+    const failedCards = fixture.nativeElement.querySelectorAll('article[data-save-failed="true"]');
+    expect(failedCards.length).toBe(1);
+    expect(failedCards[0].className).toContain('bg-rose-50');
+    expect(failedCards[0].textContent).toContain('Save failed');
   });
 });

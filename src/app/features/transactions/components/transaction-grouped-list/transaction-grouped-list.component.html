@@ -2,12 +2,16 @@
   @for (group of groups(); track group.key; let idx = $index) {
     @let groupChecked = isGroupFullySelected(group);
     @let groupPartial = isGroupPartiallySelected(group);
+    @let groupHasFailure = hasFailedTransaction(group);
     <article
-      class="rounded-2xl border bg-white p-4 shadow-xs transition dark:bg-slate-900"
+      class="rounded-2xl border p-4 shadow-xs transition"
+      [attr.data-save-failed]="groupHasFailure ? 'true' : null"
       [class]="
-        groupChecked
-          ? 'border-indigo-400 ring-1 ring-indigo-400/40 dark:border-indigo-500'
-          : 'border-slate-200 hover:border-indigo-300 dark:border-slate-800 dark:hover:border-indigo-800'
+        groupHasFailure
+          ? 'border-rose-300 bg-rose-50/90 ring-1 ring-rose-300/60 dark:border-rose-800 dark:bg-rose-950/40 dark:ring-rose-800/60'
+          : groupChecked
+            ? 'border-indigo-400 bg-white ring-1 ring-indigo-400/40 dark:border-indigo-500 dark:bg-slate-900'
+            : 'border-slate-200 bg-white hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-800'
       "
     >
       <div class="flex items-start gap-3">
@@ -75,6 +79,14 @@
                 }
                 @for (fileTag of getGroupFileTags(group); track fileTag.id) {
                   <app-file-tag-badge [tag]="fileTag" [semibold]="false" />
+                }
+                @if (groupHasFailure) {
+                  <span
+                    class="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-semibold text-white"
+                    title="One or more transactions in this group failed to save to Google Drive and were reverted"
+                  >
+                    Save failed
+                  </span>
                 }
               </div>
 
@@ -154,7 +166,16 @@
               <ul class="divide-y divide-slate-200/70 dark:divide-slate-700/60">
                 @for (tx of getSortedGroupTransactions(group); track tx.id) {
                   @let info = tx | txPreview: group.displayLabel;
-                  <li class="flex items-center gap-2.5 py-1.5 text-xs">
+                  @let txFailed = failedTransactionIds().has(tx.id);
+                  <li
+                    class="flex items-center gap-2.5 py-1.5 text-xs"
+                    [attr.data-save-failed]="txFailed ? 'true' : null"
+                    [class]="
+                      txFailed
+                        ? 'rounded-lg bg-rose-100/90 px-2 dark:bg-rose-950/70'
+                        : ''
+                    "
+                  >
                     <input
                       type="checkbox"
                       [checked]="selectedIds().has(tx.id)"
@@ -182,6 +203,14 @@
                         class="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700 dark:bg-sky-950/70 dark:text-sky-300"
                       >
                         Inter-account
+                      </span>
+                    }
+                    @if (txFailed) {
+                      <span
+                        class="shrink-0 rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-semibold text-white"
+                        title="Failed to save to Google Drive — status was reverted"
+                      >
+                        Save failed
                       </span>
                     }
                     <button

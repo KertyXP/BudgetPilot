@@ -18,6 +18,9 @@ import { ToastContainerComponent } from './shared/components/toast-container.com
   ],
   templateUrl: './app.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(window:beforeunload)': 'onBeforeUnload($event)',
+  },
 })
 export class App {
   readonly auth = inject(AuthService);
@@ -28,12 +31,20 @@ export class App {
     () => this.auth.isAuthenticated() && this.state.activeProject() !== null,
   );
 
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.state.isSyncing()) {
+      event.preventDefault();
+    }
+  }
+
   async switchProject(): Promise<void> {
+    await this.state.flushPendingBackgroundSync();
     this.state.closeProject();
     await this.router.navigate(['/']);
   }
 
   async logout(): Promise<void> {
+    await this.state.flushPendingBackgroundSync();
     await this.auth.logout();
     this.state.resetAll();
     await this.router.navigate(['/']);
