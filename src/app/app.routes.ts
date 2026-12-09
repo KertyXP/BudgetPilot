@@ -41,12 +41,6 @@ export const routes: Routes = [
     canActivate: [projectGuard],
   },
   {
-    path: 'settings',
-    loadComponent: () =>
-      import('./features/settings/settings.component').then((m) => m.SettingsComponent),
-    canActivate: [projectGuard],
-  },
-  {
     path: 'import',
     loadComponent: () =>
       import('./features/import-csv/import-csv.component').then((m) => m.ImportCsvComponent),

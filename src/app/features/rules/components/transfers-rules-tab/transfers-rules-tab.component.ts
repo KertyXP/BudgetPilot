@@ -5,12 +5,12 @@ import { CategorizationEngineService } from '../../../../core/services/categoriz
 import { IgnoredTransferRule, normalizeIfIban } from '../../../../models';
 
 @Component({
-  selector: 'app-transfers-settings-tab',
+  selector: 'app-transfers-rules-tab',
   imports: [FormsModule],
-  templateUrl: './transfers-settings-tab.component.html',
+  templateUrl: './transfers-rules-tab.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class TransfersSettingsTabComponent {
+export class TransfersRulesTabComponent {
   readonly state = inject(BudgetStateService);
   private readonly engine = inject(CategorizationEngineService);
 

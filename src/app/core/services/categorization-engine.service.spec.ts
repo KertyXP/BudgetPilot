@@ -233,6 +233,7 @@ describe('CategorizationEngineService', () => {
     const flat = flattenCategoryTree(tree);
     const burgerOpt = flat.find((o) => o.category.id === 'alimentation-restaurants-fastfood-burgers');
     expect(burgerOpt?.depth).toBe(3);
+    expect(burgerOpt?.indentedLabel).toBe('Burgers');
     expect(burgerOpt?.fullLabel).toBe(
       'Food & Drinks › Restaurants › Fast-food › Burgers',
     );

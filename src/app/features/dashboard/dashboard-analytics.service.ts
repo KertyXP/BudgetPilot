@@ -310,7 +310,7 @@ export class DashboardAnalyticsService {
             secondaryText: `${interAccountKpis.inflowCount} inflow(s) · ${interAccountKpis.outflowCount} outflow(s)`,
             link: {
               label: 'Manage rules →',
-              routerLink: '/settings',
+              routerLink: '/rules',
               queryParams: { tab: 'transfers' },
               colorClass: 'text-sky-600 dark:text-sky-400',
             },

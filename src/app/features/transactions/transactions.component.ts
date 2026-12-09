@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { BudgetStateService } from '../../core/services/budget-state.service';
 import {
   CategorizationEngineService,
@@ -62,7 +62,6 @@ export { INTERACCOUNT_CATEGORY_ID } from './transactions.models';
   selector: 'app-transactions',
   imports: [
     DecimalPipe,
-    RouterLink,
     CategorySidebarComponent,
     TransactionFiltersComponent,
     TransactionEmptyStateComponent,

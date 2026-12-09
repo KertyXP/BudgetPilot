@@ -13,7 +13,7 @@ export interface FlatCategoryOption {
   category: Category;
   depth: number;
   hasChildren: boolean;
-  /** Indented label suitable for <select> dropdowns */
+  /** Display label suitable for <select> dropdowns (starts directly with the category name for keyboard type-ahead) */
   indentedLabel: string;
   /** Full hierarchical path (e.g., "Food & Drinks › Restaurants › Fast food") */
   fullLabel: string;
@@ -103,13 +103,11 @@ export function flattenCategoryTree(nodes: CategoryTreeNode[]): FlatCategoryOpti
 
   const visit = (node: CategoryTreeNode, ancestors: string[]): void => {
     const chain = [...ancestors, node.category.name];
-    const indent =
-      node.depth === 0 ? '' : `${'\u00A0\u00A0'.repeat(node.depth)}↳ `;
     result.push({
       category: node.category,
       depth: node.depth,
       hasChildren: node.children.length > 0,
-      indentedLabel: `${indent}${node.category.name}`,
+      indentedLabel: node.category.name,
       fullLabel: chain.join(' › '),
     });
     for (const child of node.children) {
