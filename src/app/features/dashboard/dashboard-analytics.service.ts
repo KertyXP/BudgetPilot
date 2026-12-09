@@ -255,11 +255,11 @@ export class DashboardAnalyticsService {
             link:
               incomeKpis.categorizedPct < 100
                 ? {
-                    label: 'Complete →',
-                    routerLink: '/transactions',
-                    queryParams: { category: 'uncategorized' },
-                    colorClass: 'text-emerald-600 dark:text-emerald-400',
-                  }
+                  label: 'Complete →',
+                  routerLink: '/transactions',
+                  queryParams: { category: 'uncategorized' },
+                  colorClass: 'text-emerald-600 dark:text-emerald-400',
+                }
                 : undefined,
           },
         ];
@@ -367,11 +367,11 @@ export class DashboardAnalyticsService {
             link:
               kpis.categorizedPct < 100
                 ? {
-                    label: 'Complete →',
-                    routerLink: '/transactions',
-                    queryParams: { category: 'uncategorized' },
-                    colorClass: 'text-indigo-600 dark:text-indigo-400',
-                  }
+                  label: 'Complete →',
+                  routerLink: '/transactions',
+                  queryParams: { category: 'uncategorized' },
+                  colorClass: 'text-indigo-600 dark:text-indigo-400',
+                }
                 : undefined,
           },
         ];
@@ -393,7 +393,6 @@ export class DashboardAnalyticsService {
   buildCategorySlices(
     list: readonly Transaction[],
     catMap: Map<string, Category>,
-    level: 1 | 2,
     divisor: number,
   ): CategorySlice[] {
     const totals = new Map<string, { total: number; count: number }>();
@@ -402,10 +401,7 @@ export class DashboardAnalyticsService {
     for (const tx of list) {
       let bucketId = UNCATEGORIZED_ID;
       if (tx.categoryId && catMap.has(tx.categoryId)) {
-        bucketId =
-          level === 1
-            ? (getLevel1Category(tx.categoryId, catMap)?.id ?? tx.categoryId)
-            : tx.categoryId;
+        bucketId = getLevel1Category(tx.categoryId, catMap)?.id ?? tx.categoryId;
       }
 
       const abs = Math.abs(tx.amount);
@@ -425,9 +421,7 @@ export class DashboardAnalyticsService {
         name:
           categoryId === UNCATEGORIZED_ID
             ? 'Uncategorized'
-            : level === 2
-              ? getCategoryFullLabel(categoryId, catMap)
-              : (catMap.get(categoryId)?.name ?? 'Uncategorized'),
+            : (catMap.get(categoryId)?.name ?? 'Uncategorized'),
         color:
           categoryId === UNCATEGORIZED_ID
             ? '#cbd5e1'
@@ -442,12 +436,11 @@ export class DashboardAnalyticsService {
   buildSubcategoryBreakdown(
     list: readonly Transaction[],
     parentId: string | null,
-    chartLevel: 1 | 2,
     categories: Category[],
     catMap: Map<string, Category>,
     divisor: number,
   ): CategorySlice[] {
-    if (chartLevel !== 1 || !parentId) return [];
+    if (!parentId) return [];
     if (!categories.some((c) => c.parentId === parentId)) return [];
 
     const validSet = getCategoryAndDescendantIds(parentId, categories);
@@ -595,7 +588,6 @@ export class DashboardAnalyticsService {
     isAvg: boolean;
     catMap: Map<string, Category>;
     groupLevel: 1 | 2;
-    groupingLabel: string;
     expenseMonths: string[];
     incomeMonths: string[];
     interAccountMonths: string[];
@@ -606,7 +598,7 @@ export class DashboardAnalyticsService {
     incomeKpis: IncomeKpis;
     interAccountKpis: InterAccountKpis;
   }): MonthlyChartConfig {
-    const { tab, isAvg, catMap, groupLevel, groupingLabel } = params;
+    const { tab, isAvg, catMap, groupLevel } = params;
 
     if (tab === 'interaccount') {
       const months = params.interAccountMonths;
@@ -674,22 +666,22 @@ export class DashboardAnalyticsService {
         ),
         ...(isAvg && kpi.income > 0
           ? [
-              buildAverageLineDataset(
-                'Avg. income / mo',
-                months,
-                kpi.income,
-                '#059669',
-                'avg-income-line',
-              ),
-            ]
+            buildAverageLineDataset(
+              'Avg. income / mo',
+              months,
+              kpi.income,
+              '#059669',
+              'avg-income-line',
+            ),
+          ]
           : []),
       ];
 
       return {
         title: 'Monthly Income Trend',
         subtitle: isAvg
-          ? `Stacked bars (${groupingLabel}) by category + dashed monthly average`
-          : `Stacked bars (${groupingLabel}) in category colors`,
+          ? 'Stacked bars by category + dashed monthly average'
+          : 'Stacked bars in category colors',
         emptyMessage: 'No monthly income in this period.',
         labels: months,
         datasets,
@@ -736,32 +728,32 @@ export class DashboardAnalyticsService {
 
     const avgLineDatasets: ChartDataset<'bar' | 'line', number[]>[] = isAvg
       ? [
-          buildAverageLineDataset(
-            'Avg. expenses / mo',
-            months,
-            kpi.expenses,
-            '#f43f5e',
-            'avg-expenses-line',
-          ),
-          ...(kpi.income > 0
-            ? [
-                buildAverageLineDataset(
-                  'Avg. income / mo',
-                  months,
-                  kpi.income,
-                  '#059669',
-                  'avg-income-line',
-                ),
-              ]
-            : []),
-        ]
+        buildAverageLineDataset(
+          'Avg. expenses / mo',
+          months,
+          kpi.expenses,
+          '#f43f5e',
+          'avg-expenses-line',
+        ),
+        ...(kpi.income > 0
+          ? [
+            buildAverageLineDataset(
+              'Avg. income / mo',
+              months,
+              kpi.income,
+              '#059669',
+              'avg-income-line',
+            ),
+          ]
+          : []),
+      ]
       : [];
 
     return {
       title: 'Monthly Expenses & Income Trend',
       subtitle: isAvg
-        ? `Stacked bars (${groupingLabel}) in category colors + dashed monthly averages`
-        : `Stacked bars (${groupingLabel}) in category colors + green income line`,
+        ? 'Stacked bars in category colors + dashed monthly averages'
+        : 'Stacked bars in category colors + green income line',
       emptyMessage: 'No monthly data in this period.',
       labels: months,
       datasets: [...barDatasets, incomeDataset, ...avgLineDatasets],

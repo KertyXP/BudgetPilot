@@ -25,21 +25,12 @@ export class DashboardDonutCardComponent extends BaseChartCardComponent<'doughnu
   readonly accent = input<DashboardAccent>('indigo');
   readonly amountPrefix = input<string>('');
   readonly isMonthlyAverageMode = input<boolean>(false);
-  readonly showLevelToggle = input<boolean>(false);
-  readonly chartLevel = input<1 | 2>(1);
   readonly subcategories = input<DonutSliceItem[]>([]);
   readonly subcategoryParentLabel = input<string | null>(null);
 
   readonly sliceSelected = output<string>();
-  readonly chartLevelChange = output<1 | 2>();
 
   readonly donutCanvas = viewChild<ElementRef<HTMLCanvasElement>>('donutCanvas');
-
-  readonly activeLevelBtnClass = computed(() =>
-    this.accent() === 'emerald'
-      ? 'bg-white text-emerald-600 shadow-xs dark:bg-slate-900 dark:text-emerald-400'
-      : 'bg-white text-indigo-600 shadow-xs dark:bg-slate-900 dark:text-indigo-400',
-  );
 
   readonly activeSliceClass = computed(() => {
     switch (this.accent()) {
@@ -69,7 +60,7 @@ export class DashboardDonutCardComponent extends BaseChartCardComponent<'doughnu
     const active = this.selectedId();
     if (!active) return false;
     if (active === sliceId) return true;
-    return this.chartLevel() === 1 && this.highlightedParentId() === sliceId;
+    return this.highlightedParentId() === sliceId;
   }
 
   protected override getCanvasElement(): HTMLCanvasElement | undefined {
@@ -82,7 +73,6 @@ export class DashboardDonutCardComponent extends BaseChartCardComponent<'doughnu
 
     const selected = this.selectedId();
     const parentHighlight = this.highlightedParentId();
-    const level = this.chartLevel();
     const isAvg = this.isMonthlyAverageMode();
     const tokens = this.getThemeTokens(dark);
 
@@ -95,7 +85,7 @@ export class DashboardDonutCardComponent extends BaseChartCardComponent<'doughnu
             data: slices.map((s) => s.value),
             backgroundColor: slices.map((s) => {
               if (!selected) return s.color;
-              const matches = s.id === selected || (level === 1 && s.id === parentHighlight);
+              const matches = s.id === selected || s.id === parentHighlight;
               return matches ? s.color : `${s.color}44`;
             }),
             borderColor: tokens.surfaceBorderColor,

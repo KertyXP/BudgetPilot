@@ -86,7 +86,6 @@ export class DashboardComponent {
   readonly customTo = signal<string>(new Date().toISOString().slice(0, 10));
   readonly selectedCategoryId = signal<string | null>(null);
   readonly selectedInterAccountGroup = signal<string | null>(null);
-  readonly chartLevel = signal<1 | 2>(1);
   readonly detailTransaction = signal<Transaction | null>(null);
 
   private initializedYearFromData = false;
@@ -305,7 +304,6 @@ export class DashboardComponent {
     this.analytics.buildCategorySlices(
       this.periodTransactions().filter((tx) => tx.amount < 0),
       this.state.categoryMap(),
-      this.chartLevel(),
       this.amountDivisor(),
     ),
   );
@@ -314,7 +312,6 @@ export class DashboardComponent {
     this.analytics.buildCategorySlices(
       this.periodIncomeTransactions(),
       this.state.categoryMap(),
-      this.chartLevel(),
       this.amountDivisor(),
     ),
   );
@@ -331,7 +328,6 @@ export class DashboardComponent {
     this.analytics.buildSubcategoryBreakdown(
       this.periodTransactions().filter((tx) => tx.amount < 0),
       this.activeLevel1Id(),
-      this.chartLevel(),
       this.state.rules().categories,
       this.state.categoryMap(),
       this.amountDivisor(),
@@ -342,20 +338,13 @@ export class DashboardComponent {
     this.analytics.buildSubcategoryBreakdown(
       this.periodIncomeTransactions(),
       this.activeLevel1Id(),
-      this.chartLevel(),
       this.state.rules().categories,
       this.state.categoryMap(),
       this.amountDivisor(),
     ),
   );
 
-  readonly monthlyGroupingLevel = computed<1 | 2>(() =>
-    this.chartLevel() === 2 || this.activeLevel1Id() ? 2 : 1,
-  );
-
-  readonly monthlyGroupingLabel = computed(() =>
-    this.monthlyGroupingLevel() === 1 ? 'level 1' : 'level 2 / subcategories',
-  );
+  readonly monthlyGroupingLevel = computed<1 | 2>(() => (this.activeLevel1Id() ? 2 : 1));
 
   readonly monthlyLabels = computed<string[]>(() =>
     this.analytics.extractSortedMonths(this.filteredTransactions()),
@@ -443,7 +432,6 @@ export class DashboardComponent {
         highlightedParentId: null,
         accent: 'sky' as DashboardAccent,
         amountPrefix: '',
-        showLevelToggle: false,
         subcategories: [] as DonutSliceItem[],
         subcategoryParentLabel: null,
       };
@@ -466,7 +454,6 @@ export class DashboardComponent {
       highlightedParentId: parentId,
       accent: (isIncome ? 'emerald' : 'indigo') as DashboardAccent,
       amountPrefix: isIncome ? '+' : '',
-      showLevelToggle: true,
       subcategories: toDonutItems(
         isIncome ? this.activeIncomeSubcategoryBreakdown() : this.activeSubcategoryBreakdown(),
       ),
@@ -480,7 +467,6 @@ export class DashboardComponent {
       isAvg: this.isMonthlyAverageMode(),
       catMap: this.state.categoryMap(),
       groupLevel: this.monthlyGroupingLevel(),
-      groupingLabel: this.monthlyGroupingLabel(),
       expenseMonths: this.monthlyLabels(),
       incomeMonths: this.incomeMonthlyLabels(),
       interAccountMonths: this.interAccountMonthlyLabels(),

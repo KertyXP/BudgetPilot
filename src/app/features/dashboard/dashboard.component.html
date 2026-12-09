@@ -5,192 +5,116 @@
       <h1 class="text-2xl font-bold text-slate-900 dark:text-white">Dashboard</h1>
     </div>
 
-    <app-dashboard-period-bar
-      [periodMode]="periodMode()"
-      [canNavigate]="canNavigatePeriod()"
-      [selectedMonthShortLabel]="selectedMonthShortLabel()"
-      [selectedQuarter]="selectedQuarter()"
-      [selectedYear]="selectedYear()"
-      [rollingWindowShortLabel]="rollingWindowShortLabel()"
-      [customFrom]="customFrom()"
-      [customTo]="customTo()"
-      (periodModeChange)="periodMode.set($event)"
-      (navigatePeriod)="navigatePeriod($event)"
-      (customFromChange)="customFrom.set($event)"
-      (customToChange)="customTo.set($event)"
-    />
+    <app-dashboard-period-bar [periodMode]="periodMode()" [canNavigate]="canNavigatePeriod()"
+      [selectedMonthShortLabel]="selectedMonthShortLabel()" [selectedQuarter]="selectedQuarter()"
+      [selectedYear]="selectedYear()" [rollingWindowShortLabel]="rollingWindowShortLabel()" [customFrom]="customFrom()"
+      [customTo]="customTo()" (periodModeChange)="periodMode.set($event)" (navigatePeriod)="navigatePeriod($event)"
+      (customFromChange)="customFrom.set($event)" (customToChange)="customTo.set($event)" />
   </div>
 
   @if (state.transactions().length === 0) {
-    <div
-      class="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900"
-    >
-      <h2 class="text-lg font-semibold text-slate-900 dark:text-white">
-        No transactions in this project
-      </h2>
-      <p class="mx-auto mt-1 max-w-md text-sm text-slate-500 dark:text-slate-400">
-        Import your first BNP Paribas Fortis CSV export to see your KPIs and
-        budget charts appear.
-      </p>
-      <a
-        routerLink="/import"
-        class="mt-6 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500"
-      >
-        Import a CSV file
-      </a>
-    </div>
+  <div
+    class="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
+    <h2 class="text-lg font-semibold text-slate-900 dark:text-white">
+      No transactions in this project
+    </h2>
+    <p class="mx-auto mt-1 max-w-md text-sm text-slate-500 dark:text-slate-400">
+      Import your first BNP Paribas Fortis CSV export to see your KPIs and
+      budget charts appear.
+    </p>
+    <a routerLink="/import"
+      class="mt-6 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500">
+      Import a CSV file
+    </a>
+  </div>
   } @else {
-    <!-- 3 Tabs: Expenses / Income / Inter-account -->
-    <div
-      class="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800"
-      role="tablist"
-      aria-label="Dashboard views"
-    >
-      @for (tab of dashboardTabs(); track tab.id) {
-        @let isActive = activeTab() === tab.id;
-        <button
-          type="button"
-          role="tab"
-          [attr.aria-selected]="isActive"
-          (click)="switchTab(tab.id)"
-          class="inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition"
-          [class]="
+  <!-- 3 Tabs: Expenses / Income / Inter-account -->
+  <div class="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800" role="tablist"
+    aria-label="Dashboard views">
+    @for (tab of dashboardTabs(); track tab.id) {
+    @let isActive = activeTab() === tab.id;
+    <button type="button" role="tab" [attr.aria-selected]="isActive" (click)="switchTab(tab.id)"
+      class="inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition" [class]="
             isActive
               ? tab.activeTabClass
               : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-          "
-        >
-          <span>{{ tab.label }}</span>
-          <span
-            class="rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums"
-            [class]="
+          ">
+      <span>{{ tab.label }}</span>
+      <span class="rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums" [class]="
               isActive
                 ? tab.activeBadgeClass
                 : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-            "
-          >
-            {{ tab.count }}
-          </span>
-        </button>
-      }
-    </div>
-
-    <!-- Active filter banner (category or inter-account group) -->
-    @if (activeFilterBanner(); as banner) {
-      <app-dashboard-filter-banner
-        [prefixLabel]="banner.prefixLabel"
-        [label]="banner.label"
-        [dotColor]="banner.dotColor"
-        [accent]="banner.accent"
-        [parentLabel]="banner.parentLabel"
-        [showViewTransactions]="banner.showViewTransactions"
-        (selectParentRequested)="onSelectParentFilter()"
-        (viewTransactionsRequested)="onOpenFilteredTransactions()"
-        (clearRequested)="clearActiveTabFilter()"
-      />
+            ">
+        {{ tab.count }}
+      </span>
+    </button>
     }
+  </div>
 
-    <!-- KPI Cards -->
-    <app-dashboard-kpi-grid [cards]="activeKpiCards()" />
+  <!-- Active filter banner (category or inter-account group) -->
+  @if (activeFilterBanner(); as banner) {
+  <app-dashboard-filter-banner [prefixLabel]="banner.prefixLabel" [label]="banner.label" [dotColor]="banner.dotColor"
+    [accent]="banner.accent" [parentLabel]="banner.parentLabel" [showViewTransactions]="banner.showViewTransactions"
+    (selectParentRequested)="onSelectParentFilter()" (viewTransactionsRequested)="onOpenFilteredTransactions()"
+    (clearRequested)="clearActiveTabFilter()" />
+  }
 
-    <!-- Account Breakdown (Income & Inter-account) -->
-    @if (activeTab() === 'income') {
-      <app-dashboard-account-breakdown [accounts]="incomeAccountBreakdown()" />
-    } @else if (activeTab() === 'interaccount') {
-      <app-dashboard-account-breakdown
-        [accounts]="interAccountAccountBreakdown()"
-        [showOutflows]="true"
-      />
-    }
+  <!-- KPI Cards -->
+  <app-dashboard-kpi-grid [cards]="activeKpiCards()" />
 
-    @if (activeTab() === 'interaccount' && periodInterAccountTransactions().length === 0) {
-      <div
-        class="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900"
-      >
-        <h2 class="text-base font-semibold text-slate-900 dark:text-white">
-          No inter-account transactions in this period
-        </h2>
-        <p class="mx-auto mt-1 max-w-md text-xs text-slate-500 dark:text-slate-400">
-          Set up your inter-account rules (transfers between your own accounts, savings, joint
-          account…) to track them here separately from your expenses and income.
-        </p>
-        <a
-          routerLink="/settings"
-          [queryParams]="{ tab: 'transfers' }"
-          class="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-500"
-        >
-          Configure inter-account rules →
-        </a>
-      </div>
-    } @else {
-      <!-- Main charts: Donut + Monthly trend -->
-      @let donut = activeDonutConfig();
-      @let monthly = activeMonthlyChartConfig();
-      <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <app-dashboard-donut-card
-          class="block xl:col-span-5"
-          [title]="donut.title"
-          [subtitle]="donut.subtitle"
-          [emptyMessage]="donut.emptyMessage"
-          [slices]="donut.slices"
-          [selectedId]="donut.selectedId"
-          [highlightedParentId]="donut.highlightedParentId"
-          [accent]="donut.accent"
-          [amountPrefix]="donut.amountPrefix"
-          [isMonthlyAverageMode]="isMonthlyAverageMode()"
-          [isDark]="theme.isDark()"
-          [showLevelToggle]="donut.showLevelToggle"
-          [chartLevel]="chartLevel()"
-          [subcategories]="donut.subcategories"
-          [subcategoryParentLabel]="donut.subcategoryParentLabel"
-          (sliceSelected)="onDonutSliceSelected($event)"
-          (chartLevelChange)="chartLevel.set($event)"
-        />
+  <!-- Account Breakdown (Income & Inter-account) -->
+  @if (activeTab() === 'income') {
+  <app-dashboard-account-breakdown [accounts]="incomeAccountBreakdown()" />
+  } @else if (activeTab() === 'interaccount') {
+  <app-dashboard-account-breakdown [accounts]="interAccountAccountBreakdown()" [showOutflows]="true" />
+  }
 
-        <app-dashboard-monthly-chart-card
-          class="block xl:col-span-7"
-          [title]="monthly.title"
-          [subtitle]="monthly.subtitle"
-          [emptyMessage]="monthly.emptyMessage"
-          [labels]="monthly.labels"
-          [datasets]="monthly.datasets"
-          [stacked]="monthly.stacked"
-          [isDark]="theme.isDark()"
-        />
-      </div>
+  @if (activeTab() === 'interaccount' && periodInterAccountTransactions().length === 0) {
+  <div
+    class="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900">
+    <h2 class="text-base font-semibold text-slate-900 dark:text-white">
+      No inter-account transactions in this period
+    </h2>
+    <p class="mx-auto mt-1 max-w-md text-xs text-slate-500 dark:text-slate-400">
+      Set up your inter-account rules (transfers between your own accounts, savings, joint
+      account…) to track them here separately from your expenses and income.
+    </p>
+    <a routerLink="/settings" [queryParams]="{ tab: 'transfers' }"
+      class="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-500">
+      Configure inter-account rules →
+    </a>
+  </div>
+  } @else {
+  <!-- Main charts: Donut + Monthly trend -->
+  @let donut = activeDonutConfig();
+  @let monthly = activeMonthlyChartConfig();
+  <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
+    <app-dashboard-donut-card class="block xl:col-span-5" [title]="donut.title" [subtitle]="donut.subtitle"
+      [emptyMessage]="donut.emptyMessage" [slices]="donut.slices" [selectedId]="donut.selectedId"
+      [highlightedParentId]="donut.highlightedParentId" [accent]="donut.accent" [amountPrefix]="donut.amountPrefix"
+      [isMonthlyAverageMode]="isMonthlyAverageMode()" [isDark]="theme.isDark()" [subcategories]="donut.subcategories"
+      [subcategoryParentLabel]="donut.subcategoryParentLabel" (sliceSelected)="onDonutSliceSelected($event)" />
 
-      <!-- Bottom section: Top 10 (Expenses / Income) or Transaction list (Inter-account) -->
-      @if (activeTab() === 'interaccount') {
-        <app-dashboard-interaccount-list
-          [transactions]="filteredInterAccountTransactions()"
-          [selectedGroup]="selectedInterAccountGroup()"
-          [fileTagByTxId]="fileTagByTxId()"
-          [groupLabelByTxId]="interAccountGroupLabelByTxId()"
-          (transactionSelected)="openTransactionDetail($event)"
-        />
-      } @else {
-        @let top = activeTopCounterpartiesConfig();
-        <app-dashboard-top-counterparties
-          [title]="top.title"
-          [subtitle]="top.subtitle"
-          [categoryLabel]="top.categoryLabel"
-          [emptyMessage]="top.emptyMessage"
-          [items]="top.items"
-          [accent]="top.accent"
-          [barColor]="top.barColor"
-          [amountPrefix]="top.amountPrefix"
-          [isMonthlyAverageMode]="isMonthlyAverageMode()"
-          [linkLabel]="top.linkLabel"
-          [linkQueryParams]="top.linkQueryParams"
-          [ibanGroupTooltip]="top.ibanGroupTooltip"
-        />
-      }
-    }
+    <app-dashboard-monthly-chart-card class="block xl:col-span-7" [title]="monthly.title" [subtitle]="monthly.subtitle"
+      [emptyMessage]="monthly.emptyMessage" [labels]="monthly.labels" [datasets]="monthly.datasets"
+      [stacked]="monthly.stacked" [isDark]="theme.isDark()" />
+  </div>
+
+  <!-- Bottom section: Top 10 (Expenses / Income) or Transaction list (Inter-account) -->
+  @if (activeTab() === 'interaccount') {
+  <app-dashboard-interaccount-list [transactions]="filteredInterAccountTransactions()"
+    [selectedGroup]="selectedInterAccountGroup()" [fileTagByTxId]="fileTagByTxId()"
+    [groupLabelByTxId]="interAccountGroupLabelByTxId()" (transactionSelected)="openTransactionDetail($event)" />
+  } @else {
+  @let top = activeTopCounterpartiesConfig();
+  <app-dashboard-top-counterparties [title]="top.title" [subtitle]="top.subtitle" [categoryLabel]="top.categoryLabel"
+    [emptyMessage]="top.emptyMessage" [items]="top.items" [accent]="top.accent" [barColor]="top.barColor"
+    [amountPrefix]="top.amountPrefix" [isMonthlyAverageMode]="isMonthlyAverageMode()" [linkLabel]="top.linkLabel"
+    [linkQueryParams]="top.linkQueryParams" [ibanGroupTooltip]="top.ibanGroupTooltip" />
+  }
+  }
   }
 
   <!-- Full transaction detail modal (Inter-account tab) -->
-  <app-transaction-detail-modal
-    [transaction]="detailTransaction()"
-    (closed)="closeTransactionDetail()"
-  />
+  <app-transaction-detail-modal [transaction]="detailTransaction()" (closed)="closeTransactionDetail()" />
 </div>
